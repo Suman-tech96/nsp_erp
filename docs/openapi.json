@@ -1,0 +1,57 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Nitya Sundaram ERP API",
+    "version": "1.0.0",
+    "description": "Paperless Education Management ERP API (/api/v1) for Activity & Academic Programmes."
+  },
+  "servers": [
+    { "url": "/api/v1", "description": "Current Environment" }
+  ],
+  "paths": {
+    "/auth/login": { "post": { "summary": "Email/Password login (with optional 2FA OTP)", "tags": ["Auth"] } },
+    "/auth/logout": { "post": { "summary": "Revoke session cookies", "tags": ["Auth"] } },
+    "/auth/me": { "get": { "summary": "Current authenticated session user", "tags": ["Auth"] } },
+    "/auth/otp/request": { "post": { "summary": "Send email verification / password reset OTP", "tags": ["Auth"] } },
+    "/auth/otp/verify": { "post": { "summary": "Verify OTP code", "tags": ["Auth"] } },
+    "/auth/reset-password": { "post": { "summary": "Reset password with verified email OTP", "tags": ["Auth"] } },
+    "/students": {
+      "get": { "summary": "List students with type, status, search & pagination", "tags": ["People"] },
+      "post": { "summary": "Register new student (Draft or Pending)", "tags": ["People"] }
+    },
+    "/students/{id}": {
+      "get": { "summary": "Get student details", "tags": ["People"] },
+      "patch": { "summary": "Update student & parent details", "tags": ["People"] },
+      "delete": { "summary": "Delete student record", "tags": ["People"] }
+    },
+    "/students/{id}/approve": { "post": { "summary": "Approve/reject admission and assign Normal/Course types", "tags": ["People"] } },
+    "/students/{id}/deactivate": { "post": { "summary": "Deactivate student preserving history (Workflow 20)", "tags": ["People"] } },
+    "/students/import": { "post": { "summary": "Bulk CSV/Excel student import with row error report", "tags": ["People"] } },
+    "/parents": { "get": { "summary": "List parents", "tags": ["People"] }, "post": { "summary": "Create parent account", "tags": ["People"] } },
+    "/parent-links": { "get": { "summary": "List parent-student links", "tags": ["People"] }, "post": { "summary": "Request link", "tags": ["People"] }, "patch": { "summary": "Verify link & DPDP consent", "tags": ["People"] } },
+    "/staff": { "get": { "summary": "List teachers/staff", "tags": ["People"] }, "post": { "summary": "Create teacher", "tags": ["People"] }, "patch": { "summary": "Update teacher", "tags": ["People"] } },
+    "/activities": { "get": { "summary": "List activities", "tags": ["Activities"] }, "post": { "summary": "Create activity", "tags": ["Activities"] }, "patch": { "summary": "Update activity", "tags": ["Activities"] } },
+    "/activity-allocations": { "get": { "summary": "List allocations", "tags": ["Activities"] }, "post": { "summary": "Allocate student with capacity & clash check", "tags": ["Activities"] } },
+    "/academic-sessions": { "get": { "summary": "List academic sessions", "tags": ["Academics"] }, "post": { "summary": "Create session", "tags": ["Academics"] } },
+    "/courses": { "get": { "summary": "List courses", "tags": ["Academics"] }, "post": { "summary": "Create course", "tags": ["Academics"] } },
+    "/batches": { "get": { "summary": "List batches", "tags": ["Academics"] }, "post": { "summary": "Create batch", "tags": ["Academics"] } },
+    "/subjects": { "get": { "summary": "List subjects", "tags": ["Academics"] }, "post": { "summary": "Create subject", "tags": ["Academics"] } },
+    "/course-enrollments": { "get": { "summary": "List enrollments", "tags": ["Academics"] }, "post": { "summary": "Enroll or promote/transfer student", "tags": ["Academics"] } },
+    "/activity-attendance": { "get": { "summary": "Fetch activity attendance", "tags": ["Attendance"] }, "post": { "summary": "Mark activity attendance", "tags": ["Attendance"] }, "patch": { "summary": "Edit attendance (24h+ requires Admin approval)", "tags": ["Attendance"] } },
+    "/academic-attendance": { "get": { "summary": "Fetch academic attendance", "tags": ["Attendance"] }, "post": { "summary": "Mark academic attendance", "tags": ["Attendance"] }, "patch": { "summary": "Edit attendance (24h+ requires Admin approval)", "tags": ["Attendance"] } },
+    "/leave-requests": { "get": { "summary": "List leave requests", "tags": ["Attendance"] }, "post": { "summary": "Submit parent leave request", "tags": ["Attendance"] }, "patch": { "summary": "Approve/reject leave", "tags": ["Attendance"] } },
+    "/examinations": { "get": { "summary": "List examinations", "tags": ["Exams"] }, "post": { "summary": "Schedule examination", "tags": ["Exams"] } },
+    "/examinations/{id}/question-papers": { "get": { "summary": "Get released question papers", "tags": ["Exams"] }, "post": { "summary": "Attach Cloudinary question paper with releaseAt", "tags": ["Exams"] } },
+    "/examinations/{id}/marks": { "get": { "summary": "List exam marks", "tags": ["Exams"] }, "post": { "summary": "Enter/import marks", "tags": ["Exams"] }, "patch": { "summary": "Submit / Admin approve / return marks", "tags": ["Exams"] } },
+    "/examinations/{id}/results/publish": { "post": { "summary": "Publish versioned immutable result snapshot", "tags": ["Exams"] } },
+    "/notices": { "get": { "summary": "List targeted notices", "tags": ["Comms"] }, "post": { "summary": "Create notice", "tags": ["Comms"] }, "patch": { "summary": "Approve/archive/mark read", "tags": ["Comms"] } },
+    "/documents": { "get": { "summary": "List documents or verify signed download link", "tags": ["Comms"] }, "post": { "summary": "Create document metadata", "tags": ["Comms"] } },
+    "/uploads": { "post": { "summary": "Upload PDF/JPG/PNG (<=10MB) to Cloudinary", "tags": ["Comms"] } },
+    "/queries": { "get": { "summary": "List structured parent queries", "tags": ["Comms"] }, "post": { "summary": "Submit parent query", "tags": ["Comms"] }, "patch": { "summary": "Reply or close query", "tags": ["Comms"] } },
+    "/reports": { "get": { "summary": "Generate normal, course, or combined reports (JSON/XLSX)", "tags": ["Reports"] } },
+    "/fees": { "get": { "summary": "List fees", "tags": ["Finance"] }, "post": { "summary": "Create fee record", "tags": ["Finance"] } },
+    "/payments": { "get": { "summary": "List payments", "tags": ["Finance"] }, "post": { "summary": "Record payment & generate receipt", "tags": ["Finance"] } },
+    "/audit-logs": { "get": { "summary": "Paginated audit logs", "tags": ["System"] } },
+    "/openapi.json": { "get": { "summary": "Serve OpenAPI 3.0 specification", "tags": ["System"] } }
+  }
+}

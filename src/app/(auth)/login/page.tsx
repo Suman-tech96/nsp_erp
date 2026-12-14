@@ -15,7 +15,7 @@ const ROLE_HOME: Record<UserRole, string> = {
   teacher: "/teacher",
   normal_student: "/student",
   course_student: "/student",
-  parent: "/parent",
+  parent: "/student",
   management: "/management",
 };
 

@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
     if (err instanceof ServiceError) {
       return fail(err.code, err.message, err.status);
     }
-    return fail("INTERNAL_ERROR", "Failed to register student.", 500);
+    console.error("[Students:POST]", err);
+    const msg = err instanceof Error ? err.message : "Failed to register student.";
+    return fail("INTERNAL_ERROR", msg, 500);
   }
 }

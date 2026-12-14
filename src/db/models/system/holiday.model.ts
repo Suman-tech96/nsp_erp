@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IHoliday extends Document {
   date: Date;
@@ -18,6 +19,8 @@ const HolidaySchema = new Schema<IHoliday>(
   },
   { timestamps: true }
 );
+
+HolidaySchema.plugin(auditFieldsPlugin);
 
 export const HolidayModel: Model<IHoliday> =
   mongoose.models.Holiday || mongoose.model<IHoliday>("Holiday", HolidaySchema);

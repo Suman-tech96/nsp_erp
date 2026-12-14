@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type OtpPurpose = "login" | "register" | "2fa" | "reset";
 
@@ -34,6 +35,8 @@ const OtpRequestSchema = new Schema<IOtpRequest>(
 );
 
 OtpRequestSchema.index({ email: 1, purpose: 1, createdAt: -1 });
+
+OtpRequestSchema.plugin(auditFieldsPlugin);
 
 export const OtpRequestModel: Model<IOtpRequest> =
   mongoose.models.OtpRequest ||

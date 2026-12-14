@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -27,7 +27,7 @@ export function MarksEntryTable({
   maxMarks: number;
   saving?: boolean;
   onSaveDraft: (entries: Array<{ studentId: string; rollNumber: string; score: number; absent: boolean }>) => void;
-  onSubmit: () => void;
+  onSubmit: (entries: Array<{ studentId: string; rollNumber: string; score: number; absent: boolean }>) => void;
 }) {
   const [scores, setScores] = useState<Record<string, number>>(() =>
     Object.fromEntries(rows.map((r) => [r.studentId, r.score]))
@@ -35,6 +35,20 @@ export function MarksEntryTable({
   const [absents, setAbsents] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(rows.map((r) => [r.studentId, r.absent]))
   );
+
+  useEffect(() => {
+    setScores(Object.fromEntries(rows.map((r) => [r.studentId, r.score])));
+    setAbsents(Object.fromEntries(rows.map((r) => [r.studentId, r.absent])));
+  }, [rows]);
+
+  const allLocked = rows.length > 0 && rows.every((r) => r.locked);
+  const buildEntries = () =>
+    rows.map((r) => ({
+      studentId: r.studentId,
+      rollNumber: r.rollNumber,
+      score: absents[r.studentId] ? 0 : scores[r.studentId] ?? 0,
+      absent: absents[r.studentId] ?? false,
+    }));
 
   return (
     <div className="space-y-4">
@@ -104,22 +118,17 @@ export function MarksEntryTable({
         <Button
           type="button"
           variant="outline"
-          disabled={saving}
-          onClick={() =>
-            onSaveDraft(
-              rows.map((r) => ({
-                studentId: r.studentId,
-                rollNumber: r.rollNumber,
-                score: absents[r.studentId] ? 0 : scores[r.studentId] ?? 0,
-                absent: absents[r.studentId] ?? false,
-              }))
-            )
-          }
+          disabled={saving || allLocked}
+          onClick={() => onSaveDraft(buildEntries())}
         >
           {saving ? "Saving..." : "Save Draft"}
         </Button>
-        <Button type="button" disabled={saving} onClick={onSubmit}>
-          Submit &amp; Lock Marks
+        <Button
+          type="button"
+          disabled={saving || allLocked}
+          onClick={() => onSubmit(buildEntries())}
+        >
+          {allLocked ? "Submitted & Locked" : saving ? "Submitting..." : "Submit & Lock Marks"}
         </Button>
       </div>
     </div>

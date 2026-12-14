@@ -14,14 +14,21 @@ interface EnrollmentItem {
   startDate: string;
   endDate?: string;
   sessionId?: { name: string };
-  courseId?: { name: string; code: string };
+  courseId?: { _id: string; name: string; code: string };
   batchId?: { _id: string; name: string };
   classId?: { name: string; section?: string };
   subjectIds?: Array<{ _id: string; name: string; code: string }>;
 }
 
+interface SubjectItem {
+  _id: string;
+  name: string;
+  code: string;
+}
+
 export default function StudentCoursePage() {
   const [enrollments, setEnrollments] = useState<EnrollmentItem[]>([]);
+  const [courseSubjects, setCourseSubjects] = useState<SubjectItem[]>([]);
   const [timetable, setTimetable] = useState<TimetableSlot[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -33,11 +40,26 @@ export default function StudentCoursePage() {
         if (data.success) {
           setEnrollments(data.data);
           const active = data.data.find((e: EnrollmentItem) => e.status === "active");
+          const reqs: Promise<void>[] = [];
           if (active?.batchId?._id) {
-            const tRes = await fetch(`/api/v1/schedules?targetType=academic&batchId=${active.batchId._id}`);
-            const tData = await tRes.json();
-            if (tData.success) setTimetable(tData.data);
+            reqs.push(
+              fetch(`/api/v1/schedules?targetType=academic&batchId=${active.batchId._id}`)
+                .then((r) => r.json())
+                .then((tData) => {
+                  if (tData.success) setTimetable(tData.data);
+                })
+            );
           }
+          if (active?.courseId?._id) {
+            reqs.push(
+              fetch(`/api/v1/subjects?courseId=${active.courseId._id}`)
+                .then((r) => r.json())
+                .then((sData) => {
+                  if (sData.success) setCourseSubjects(sData.data);
+                })
+            );
+          }
+          await Promise.all(reqs);
         }
       } finally {
         setLoading(false);
@@ -48,6 +70,7 @@ export default function StudentCoursePage() {
 
   const active = enrollments.find((e) => e.status === "active");
   const history = enrollments.filter((e) => e.status !== "active");
+  const displayedSubjects = active?.subjectIds?.length ? active.subjectIds : courseSubjects;
 
   return (
     <div className="space-y-6">
@@ -78,12 +101,12 @@ export default function StudentCoursePage() {
             <CardContent className="space-y-2">
               <p className="text-xs font-semibold uppercase text-muted-foreground">Enrolled Subjects</p>
               <div className="flex flex-wrap gap-2">
-                {active.subjectIds?.length ? (
-                  active.subjectIds.map((s) => (
+                {displayedSubjects.length > 0 ? (
+                  displayedSubjects.map((s) => (
                     <Badge key={s._id} variant="outline">{s.name} ({s.code})</Badge>
                   ))
                 ) : (
-                  <span className="text-xs text-muted-foreground">All batch subjects</span>
+                  <span className="text-xs text-muted-foreground">No subjects configured for this course yet</span>
                 )}
               </div>
             </CardContent>
@@ -103,7 +126,7 @@ export default function StudentCoursePage() {
                     <div>
                       <p className="font-medium">{h.courseId?.name} — {h.batchId?.name} (Roll: {h.rollNumber})</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(h.startDate).toLocaleDateString()} – {h.endDate ? new Date(h.endDate).toLocaleDateString() : "-"}
+                        {new Date(h.startDate).toLocaleDateString("en-GB")} – {h.endDate ? new Date(h.endDate).toLocaleDateString("en-GB") : "-"}
                       </p>
                     </div>
                     <StatusBadge status={h.status} />

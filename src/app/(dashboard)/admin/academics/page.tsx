@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { filterStaffByTerms } from "@/lib/utils/filter-helpers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,7 @@ interface BatchItem { _id: string; name: string; status: string; courseId?: { _i
 interface ClassItem { _id: string; name: string; section?: string; status: string; batchId?: { _id: string; name: string } }
 interface SubjectItem { _id: string; name: string; code: string; status: string; courseId?: { _id: string; name: string }; maxMarks: number; passingMarks: number }
 interface StudentItem { _id: string; name: string; studentIdCode?: string; studentTypes: string[]; admissionStatus: string }
-interface StaffItem { _id: string; name: string; employeeCode: string; status: string }
+interface StaffItem { _id: string; name: string; employeeCode: string; specialisations?: string[]; status: string }
 interface EnrollmentItem {
   _id: string;
   rollNumber: string;
@@ -99,6 +100,64 @@ export default function AdminAcademicsPage() {
   const [promCourseId, setPromCourseId] = useState("");
   const [promBatchId, setPromBatchId] = useState("");
   const [promRoll, setPromRoll] = useState("");
+
+  const courseStudents = useMemo(
+    () => students.filter((s) => s.studentTypes.includes("course")),
+    [students]
+  );
+
+  const enrFilteredBatches = useMemo(() => {
+    return batches.filter((b) => {
+      if (enrCourseId && b.courseId?._id !== enrCourseId) return false;
+      if (enrSessionId && b.sessionId?._id && b.sessionId._id !== enrSessionId) return false;
+      return true;
+    });
+  }, [batches, enrCourseId, enrSessionId]);
+
+  const enrFilteredClasses = useMemo(() => {
+    if (!enrBatchId) return classes;
+    return classes.filter((c) => c.batchId?._id === enrBatchId);
+  }, [classes, enrBatchId]);
+
+  const ttSelectedBatch = useMemo(
+    () => batches.find((b) => b._id === ttBatchId) || null,
+    [batches, ttBatchId]
+  );
+
+  const ttFilteredSubjects = useMemo(() => {
+    const cid = ttSelectedBatch?.courseId?._id;
+    if (!cid) return subjects;
+    return subjects.filter((s) => s.courseId?._id === cid);
+  }, [subjects, ttSelectedBatch]);
+
+  const ttSelectedSubject = useMemo(
+    () => subjects.find((s) => s._id === ttSubjectId) || null,
+    [subjects, ttSubjectId]
+  );
+
+  const ttSelectedCourse = useMemo(
+    () => courses.find((c) => c._id === ttSelectedBatch?.courseId?._id) || null,
+    [courses, ttSelectedBatch]
+  );
+
+  const ttFilteredTeachers = useMemo(
+    () =>
+      filterStaffByTerms(staff, [
+        ttSelectedSubject?.name,
+        ttSelectedSubject?.code,
+        ttSelectedCourse?.name,
+        ttSelectedCourse?.code,
+      ]),
+    [staff, ttSelectedSubject, ttSelectedCourse]
+  );
+
+  const promFilteredBatches = useMemo(() => {
+    return batches.filter((b) => {
+      if (promCourseId && b.courseId?._id !== promCourseId) return false;
+      if (promSessionId && b.sessionId?._id && b.sessionId._id !== promSessionId) return false;
+      return true;
+    });
+  }, [batches, promCourseId, promSessionId]);
 
   async function loadAll() {
     const [se, co, ba, cl, su, st, sf, en, tt] = await Promise.all([
@@ -230,7 +289,7 @@ export default function AdminAcademicsPage() {
                   <div>
                     <span className="font-medium">{s.name}</span>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(s.startDate).toLocaleDateString()} – {new Date(s.endDate).toLocaleDateString()}
+                      {new Date(s.startDate).toLocaleDateString("en-GB")} – {new Date(s.endDate).toLocaleDateString("en-GB")}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -540,24 +599,24 @@ export default function AdminAcademicsPage() {
                 className="grid gap-3 sm:grid-cols-3"
               >
                 <select value={enrStudentId} onChange={(e) => setEnrStudentId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
-                  <option value="">Select Student *</option>
-                  {students.map((s) => <option key={s._id} value={s._id}>{s.name} ({s.studentIdCode}) [{s.studentTypes.join(",")}]</option>)}
+                  <option value="">Select Course Student *</option>
+                  {courseStudents.map((s) => <option key={s._id} value={s._id}>{s.name} ({s.studentIdCode}) [{s.studentTypes.join(",")}]</option>)}
                 </select>
-                <select value={enrSessionId} onChange={(e) => setEnrSessionId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+                <select value={enrSessionId} onChange={(e) => { setEnrSessionId(e.target.value); setEnrBatchId(""); setEnrClassId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                   <option value="">Select Session *</option>
                   {sessions.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                 </select>
-                <select value={enrCourseId} onChange={(e) => setEnrCourseId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+                <select value={enrCourseId} onChange={(e) => { setEnrCourseId(e.target.value); setEnrBatchId(""); setEnrClassId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                   <option value="">Select Course *</option>
                   {courses.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
                 </select>
-                <select value={enrBatchId} onChange={(e) => setEnrBatchId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+                <select value={enrBatchId} onChange={(e) => { setEnrBatchId(e.target.value); setEnrClassId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                   <option value="">Select Batch *</option>
-                  {batches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
+                  {enrFilteredBatches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
                 </select>
                 <select value={enrClassId} onChange={(e) => setEnrClassId(e.target.value)} className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                   <option value="">Class/Section (Optional)</option>
-                  {classes.map((c) => <option key={c._id} value={c._id}>{c.name} {c.section}</option>)}
+                  {enrFilteredClasses.map((c) => <option key={c._id} value={c._id}>{c.name} {c.section}</option>)}
                 </select>
                 <Input placeholder="Unique Roll Number *" value={enrRoll} onChange={(e) => setEnrRoll(e.target.value)} required />
                 <Button type="submit">Enrol Student</Button>
@@ -647,17 +706,19 @@ export default function AdminAcademicsPage() {
                 className="space-y-3"
               >
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <select value={ttBatchId} onChange={(e) => setTtBatchId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+                  <select value={ttBatchId} onChange={(e) => { setTtBatchId(e.target.value); setTtSubjectId(""); setTtStaffId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                     <option value="">Select Batch *</option>
-                    {batches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
+                    {batches.map((b) => <option key={b._id} value={b._id}>{b.name}{b.courseId?.name ? ` (${b.courseId.name})` : ""}</option>)}
                   </select>
-                  <select value={ttSubjectId} onChange={(e) => setTtSubjectId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+                  <select value={ttSubjectId} onChange={(e) => { setTtSubjectId(e.target.value); setTtStaffId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                     <option value="">Select Subject *</option>
-                    {subjects.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+                    {ttFilteredSubjects.map((s) => <option key={s._id} value={s._id}>{s.name} ({s.code})</option>)}
                   </select>
                   <select value={ttStaffId} onChange={(e) => setTtStaffId(e.target.value)} className="h-10 rounded-md border border-border bg-white px-2 text-sm">
-                    <option value="">Select Teacher (optional)</option>
-                    {staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+                    <option value="">
+                      {ttFilteredTeachers.filteredByMatch ? "Select Matching Teacher (optional)" : "Select Teacher (optional)"}
+                    </option>
+                    {ttFilteredTeachers.items.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                   </select>
                   <Input type="time" value={ttStart} onChange={(e) => setTtStart(e.target.value)} required />
                   <Input type="time" value={ttEnd} onChange={(e) => setTtEnd(e.target.value)} required />
@@ -736,17 +797,17 @@ export default function AdminAcademicsPage() {
                 <option value="promoted">Promote</option>
                 <option value="transferred">Transfer</option>
               </select>
-              <select value={promSessionId} onChange={(e) => setPromSessionId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+              <select value={promSessionId} onChange={(e) => { setPromSessionId(e.target.value); setPromBatchId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                 <option value="">Target Session *</option>
                 {sessions.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
               </select>
-              <select value={promCourseId} onChange={(e) => setPromCourseId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
+              <select value={promCourseId} onChange={(e) => { setPromCourseId(e.target.value); setPromBatchId(""); }} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                 <option value="">Target Course *</option>
                 {courses.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
               </select>
               <select value={promBatchId} onChange={(e) => setPromBatchId(e.target.value)} required className="h-10 rounded-md border border-border bg-white px-2 text-sm">
                 <option value="">Target Batch *</option>
-                {batches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
+                {promFilteredBatches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
               </select>
               <Input placeholder="New Roll Number *" value={promRoll} onChange={(e) => setPromRoll(e.target.value)} required />
               <Button type="submit">Confirm {promMode === "promoted" ? "Promotion" : "Transfer"}</Button>

@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IQuestionPaperMeta {
   title: string;
@@ -91,6 +92,8 @@ const ExaminationSchema = new Schema<IExamination>(
   },
   { timestamps: true }
 );
+
+ExaminationSchema.plugin(auditFieldsPlugin);
 
 export const ExaminationModel: Model<IExamination> =
   mongoose.models.Examination ||

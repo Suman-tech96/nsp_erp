@@ -100,7 +100,7 @@ export default function StudentAttendancePage() {
         <CardContent className="space-y-2 text-sm">
           {summary.recent.length === 0 ? <EmptyState title="No attendance records yet" /> : summary.recent.map((r) => (
             <div key={r._id} className="flex items-center justify-between rounded border p-2.5">
-              <span>{new Date(r.date).toLocaleDateString()} ({r.mode}) {r.remark ? `— ${r.remark}` : ""}</span>
+              <span>{new Date(r.date).toLocaleDateString("en-GB")} ({r.mode}) {r.remark ? `— ${r.remark}` : ""}</span>
               <StatusBadge status={r.status} />
             </div>
           ))}

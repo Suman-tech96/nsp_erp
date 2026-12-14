@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IPayment extends Document {
   feeId: mongoose.Types.ObjectId;
@@ -28,6 +29,8 @@ const PaymentSchema = new Schema<IPayment>(
   },
   { timestamps: true }
 );
+
+PaymentSchema.plugin(auditFieldsPlugin);
 
 export const PaymentModel: Model<IPayment> =
   mongoose.models.Payment || mongoose.model<IPayment>("Payment", PaymentSchema);

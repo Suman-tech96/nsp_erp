@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type DayOfWeek = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
 
@@ -45,6 +46,8 @@ const ScheduleSchema = new Schema<ISchedule>(
   },
   { timestamps: true }
 );
+
+ScheduleSchema.plugin(auditFieldsPlugin);
 
 export const ScheduleModel: Model<ISchedule> =
   mongoose.models.Schedule || mongoose.model<ISchedule>("Schedule", ScheduleSchema);

@@ -18,7 +18,7 @@ const ROLE_HOME: Record<UserRole, string> = {
   teacher: "/teacher",
   normal_student: "/student",
   course_student: "/student",
-  parent: "/parent",
+  parent: "/student",
   management: "/management",
 };
 
@@ -94,10 +94,18 @@ export async function middleware(req: NextRequest) {
     return applySecurityHeaders(NextResponse.redirect(new URL("/login", req.url)));
   }
 
+  if (pathname === "/parent") {
+    return applySecurityHeaders(NextResponse.redirect(new URL("/student", req.url)));
+  }
+  if (pathname.startsWith("/parent/")) {
+    return applySecurityHeaders(
+      NextResponse.redirect(new URL(pathname.replace("/parent/", "/student/"), req.url))
+    );
+  }
+
   const roleHome = ROLE_HOME[session.role];
   const protectedPrefixes = [
     "/student",
-    "/parent",
     "/teacher",
     "/admin",
     "/management",

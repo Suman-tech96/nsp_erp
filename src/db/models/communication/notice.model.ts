@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type NoticeCategory =
   | "General"
@@ -74,6 +75,8 @@ const NoticeSchema = new Schema<INotice>(
 );
 
 NoticeSchema.index({ status: 1, audience: 1, createdAt: -1 });
+
+NoticeSchema.plugin(auditFieldsPlugin);
 
 export const NoticeModel: Model<INotice> =
   mongoose.models.Notice || mongoose.model<INotice>("Notice", NoticeSchema);

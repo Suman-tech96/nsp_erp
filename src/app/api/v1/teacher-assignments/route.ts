@@ -28,9 +28,11 @@ export async function GET(req: NextRequest) {
 
   await connectDB();
   const filter: Record<string, unknown> = {};
+  let teacherStaffId: string | null = null;
   if (auth.user.role === "teacher") {
     const staff = await StaffProfileModel.findOne({ userId: auth.user.id }).select("_id").lean();
     if (!staff) return ok([]);
+    teacherStaffId = staff._id.toString();
     filter.staffId = staff._id;
   }
 
@@ -44,7 +46,60 @@ export async function GET(req: NextRequest) {
     .sort({ createdAt: -1 })
     .lean();
 
-  return ok(items);
+  // Also include classes/activities assigned via Timetable / Schedules
+  const schedFilter: Record<string, unknown> = { status: { $ne: "cancelled" } };
+  if (teacherStaffId) {
+    schedFilter.staffId = teacherStaffId;
+  } else {
+    schedFilter.staffId = { $exists: true, $ne: null };
+  }
+
+  const schedules = await ScheduleModel.find(schedFilter)
+    .populate("staffId", "name employeeCode email")
+    .populate("activityId", "name category capacity")
+    .populate("batchId", "name")
+    .populate("classId", "name section")
+    .populate("subjectId", "name code")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const existingKeys = new Set(
+    items.map((a) => {
+      const sid = (a.staffId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      const aid = (a.activityId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      const bid = (a.batchId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      const subId = (a.subjectId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      return `${sid}:${aid}:${bid}:${subId}`;
+    })
+  );
+
+  const scheduleEntries = schedules
+    .filter((s) => {
+      const sid = (s.staffId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      const aid = (s.activityId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      const bid = (s.batchId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      const subId = (s.subjectId as unknown as { _id?: { toString(): string } })?._id?.toString() || "";
+      return !existingKeys.has(`${sid}:${aid}:${bid}:${subId}`);
+    })
+    .map((s) => ({
+      _id: `sched_${s._id.toString()}`,
+      targetType: s.targetType || (s.activityId ? "activity" : "academic"),
+      staffId: s.staffId,
+      activityId: s.activityId,
+      batchId: s.batchId,
+      classId: s.classId,
+      subjectId: s.subjectId,
+      scheduleInfo: {
+        daysOfWeek: s.daysOfWeek,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        place: s.place,
+      },
+      startDate: s.createdAt,
+      status: s.status || "active",
+    }));
+
+  return ok([...items, ...scheduleEntries]);
 }
 
 export async function POST(req: NextRequest) {

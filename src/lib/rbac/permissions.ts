@@ -58,7 +58,7 @@ export const PERMISSION_MATRIX: Record<
     academic_setup: { actions: ["R"], scope: ["assigned"] },
     activity_attendance_remarks: { actions: ["C", "R", "U", "E"], scope: ["assigned"] },
     academic_attendance: { actions: ["C", "R", "U", "E"], scope: ["assigned"] },
-    examinations: { actions: ["R"], scope: ["assigned"] },
+    examinations: { actions: ["C", "R", "U"], scope: ["assigned"] },
     marks: { actions: ["C", "R", "U", "E"], scope: ["assigned", "until_submitted"] },
     results_report_cards: { actions: ["R"], scope: ["assigned"] },
     notices: { actions: ["C", "R", "U"], scope: ["draft_only"] },

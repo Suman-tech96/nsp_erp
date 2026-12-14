@@ -6,6 +6,7 @@ import {
   type NoticeStatus,
 } from "@/db/models/communication/notice.model";
 import { recordAudit } from "@/modules/shared/audit.service";
+import { notifyAdminsInApp } from "@/lib/notifications/in-app";
 import { ServiceError } from "@/modules/shared/student.service";
 import type { StudentType, UserRole } from "@/types/auth";
 
@@ -83,6 +84,15 @@ export async function createNotice(
     details: { status, audience: input.audience },
     ip: actor.ip,
   });
+
+  if (status === "Pending approval") {
+    await notifyAdminsInApp({
+      type: "notice",
+      title: "Notice Pending Approval",
+      message: `Notice "${notice.title}" was submitted for Admin approval.`,
+      meta: { noticeId: notice._id.toString(), link: "/admin/notices" },
+    });
+  }
 
   return notice;
 }

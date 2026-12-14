@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IInstitutionSetting extends Document {
   institutionName: string;
@@ -9,6 +10,8 @@ export interface IInstitutionSetting extends Document {
   enableSuperAdminDashboard: boolean;
   smsSenderId?: string;
   dltEntityId?: string;
+  upiId?: string;
+  feeQrCodeUrl?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,9 +26,20 @@ const InstitutionSettingSchema = new Schema<IInstitutionSetting>(
     enableSuperAdminDashboard: { type: Boolean, default: true },
     smsSenderId: { type: String },
     dltEntityId: { type: String },
+    upiId: { type: String, trim: true },
+    feeQrCodeUrl: { type: String, trim: true },
   },
   { timestamps: true }
 );
+
+InstitutionSettingSchema.plugin(auditFieldsPlugin);
+
+if (
+  mongoose.models.InstitutionSetting &&
+  !mongoose.models.InstitutionSetting.schema.path("upiId")
+) {
+  mongoose.deleteModel("InstitutionSetting");
+}
 
 export const InstitutionSettingModel: Model<IInstitutionSetting> =
   mongoose.models.InstitutionSetting ||

@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { connectDB } from "@/db/connection";
 import { StudentModel } from "@/db/models/people/student.model";
+import { ParentModel } from "@/db/models/people/parent.model";
+import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { ok, fail } from "@/lib/api/response";
 import { requireAuth } from "@/lib/rbac/guard";
 import { updateStudentProfileSchema } from "@/lib/validators/student.schema";
@@ -10,7 +12,18 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
 
   await connectDB();
-  const student = await StudentModel.findOne({ userId: auth.user.id }).lean();
+  let student = await StudentModel.findOne({ userId: auth.user.id }).lean();
+  if (!student && auth.user.role === "parent") {
+    const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+    if (parent) {
+      const link = await ParentStudentLinkModel.findOne({ parentId: parent._id, status: "verified" })
+        .select("studentId")
+        .lean();
+      if (link?.studentId) {
+        student = await StudentModel.findById(link.studentId).lean();
+      }
+    }
+  }
   if (!student) {
     return fail("NOT_FOUND", "Student profile not found.", 404);
   }

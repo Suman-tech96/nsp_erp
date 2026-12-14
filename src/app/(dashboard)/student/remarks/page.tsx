@@ -41,7 +41,7 @@ export default function StudentRemarksPage() {
                 <div className="flex items-start justify-between">
                   <div>
                     <CardTitle>{r.activityId?.name}</CardTitle>
-                    <CardDescription>{new Date(r.recordDate).toLocaleDateString()}</CardDescription>
+                    <CardDescription>{new Date(r.recordDate).toLocaleDateString("en-GB")}</CardDescription>
                   </div>
                   {r.activityId?.category && <Badge>{r.activityId.category}</Badge>}
                 </div>

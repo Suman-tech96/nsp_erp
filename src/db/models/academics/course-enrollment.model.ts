@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type EnrollmentStatus = "active" | "promoted" | "transferred" | "ended";
 
@@ -45,6 +46,8 @@ CourseEnrollmentSchema.index(
   { batchId: 1, rollNumber: 1 },
   { unique: true, partialFilterExpression: { status: "active" } }
 );
+
+CourseEnrollmentSchema.plugin(auditFieldsPlugin);
 
 export const CourseEnrollmentModel: Model<ICourseEnrollment> =
   mongoose.models.CourseEnrollment ||

@@ -1,5 +1,7 @@
 import { connectDB } from "@/db/connection";
 import { FeeModel } from "@/db/models/system/fee.model";
+import { InstitutionSettingModel } from "@/db/models/system/institution-setting.model";
+import { notifyStudentAndParentsInApp } from "@/lib/notifications/in-app";
 import { recordAudit } from "@/modules/shared/audit.service";
 
 export async function listFees(studentId?: string) {
@@ -38,6 +40,32 @@ export async function createFee(
       paid: false,
     })),
     createdBy: actor.id,
+  });
+
+  const settings = await InstitutionSettingModel.findOne()
+    .select("upiId feeQrCodeUrl")
+    .lean();
+
+  const paymentParts: string[] = [];
+  if (settings?.upiId) paymentParts.push(`UPI ID: ${settings.upiId}`);
+  if (settings?.feeQrCodeUrl) paymentParts.push(`QR Code: ${settings.feeQrCodeUrl}`);
+  const paymentNote =
+    paymentParts.length > 0
+      ? ` Pay via ${paymentParts.join(" | ")} and upload your payment confirmation screenshot in Fees.`
+      : " Open Fees to view payment details and upload your confirmation screenshot.";
+
+  await notifyStudentAndParentsInApp({
+    studentId: input.studentId,
+    type: "general",
+    title: `Fee Generated: ${fee.title} (₹${fee.amount})`,
+    message: `Due on ${new Date(fee.dueDate).toLocaleDateString("en-GB")}.${paymentNote}`,
+    includeParents: true,
+    meta: {
+      feeId: fee._id.toString(),
+      upiId: settings?.upiId || "",
+      qrCodeUrl: settings?.feeQrCodeUrl || "",
+      link: "/student/fees",
+    },
   });
 
   await recordAudit({

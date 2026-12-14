@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface ILeaveRequest extends Document {
   studentId: mongoose.Types.ObjectId;
@@ -35,6 +36,8 @@ const LeaveRequestSchema = new Schema<ILeaveRequest>(
   },
   { timestamps: true }
 );
+
+LeaveRequestSchema.plugin(auditFieldsPlugin);
 
 export const LeaveRequestModel: Model<ILeaveRequest> =
   mongoose.models.LeaveRequest ||

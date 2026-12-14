@@ -57,7 +57,7 @@ export default function AuditLogsPage() {
                   {logs.map((log) => (
                     <tr key={log._id}>
                       <td className="py-2 pr-4 whitespace-nowrap text-xs text-muted-foreground">
-                        {new Date(log.createdAt).toLocaleString()}
+                        {new Date(log.createdAt).toLocaleString("en-GB")}
                       </td>
                       <td className="py-2 pr-4">{log.actorRole || "anonymous"}</td>
                       <td className="py-2 pr-4">{log.area}</td>

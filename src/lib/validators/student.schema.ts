@@ -16,6 +16,7 @@ export const registerStudentSchema = z.object({
   admissionDetails: z.string().max(500).optional().or(z.literal("")),
   admissionStatus: z.enum(["draft", "pending"]).default("pending"),
   otpCode: z.string().length(6).optional(),
+  initialPassword: z.string().min(8).optional().or(z.literal("")),
   guardianConsent: z
     .object({
       consented: z.boolean(),

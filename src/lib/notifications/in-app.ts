@@ -2,6 +2,7 @@ import { connectDB } from "@/db/connection";
 import { NotificationModel, type INotification } from "@/db/models/communication/notification.model";
 import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { StudentModel } from "@/db/models/people/student.model";
+import { UserModel } from "@/db/models/access/user.model";
 
 export async function notifyUserInApp(input: {
   userId?: string | null;
@@ -58,6 +59,60 @@ export async function notifyStudentAndParentsInApp(input: {
   await NotificationModel.insertMany(
     Array.from(userIds).map((userId) => ({
       userId,
+      type: input.type,
+      title: input.title,
+      message: input.message,
+      meta: input.meta,
+    }))
+  );
+}
+
+export async function notifyAdminsInApp(input: {
+  type: INotification["type"];
+  title: string;
+  message: string;
+  meta?: Record<string, unknown>;
+}): Promise<void> {
+  await connectDB();
+  const admins = await UserModel.find({
+    role: { $in: ["admin", "super_admin"] },
+    status: "active",
+  })
+    .select("_id")
+    .lean();
+
+  if (admins.length === 0) return;
+
+  await NotificationModel.insertMany(
+    admins.map((a) => ({
+      userId: a._id,
+      type: input.type,
+      title: input.title,
+      message: input.message,
+      meta: input.meta,
+    }))
+  );
+}
+
+export async function notifySuperAdminsInApp(input: {
+  type: INotification["type"];
+  title: string;
+  message: string;
+  meta?: Record<string, unknown>;
+}): Promise<void> {
+  await connectDB();
+  const superAdmins = await UserModel.find({
+    role: "super_admin",
+    status: "active",
+  })
+    .select("_id")
+    .lean();
+
+  if (superAdmins.length === 0) return;
+
+  await NotificationModel.insertMany(
+    superAdmins.map((a) => ({
+      userId: a._id,
       type: input.type,
       title: input.title,
       message: input.message,

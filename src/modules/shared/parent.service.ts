@@ -5,6 +5,7 @@ import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.m
 import { StudentModel } from "@/db/models/people/student.model";
 import { hashPassword } from "@/lib/auth/password";
 import { sendEmailAsync } from "@/lib/notifications/email";
+import { notifyAdminsInApp } from "@/lib/notifications/in-app";
 import { recordAudit } from "@/modules/shared/audit.service";
 import { ServiceError } from "@/modules/shared/student.service";
 
@@ -133,6 +134,13 @@ export async function requestParentLink(
           },
         }
       : {}),
+  });
+
+  await notifyAdminsInApp({
+    type: "general",
+    title: "Parent-Child Link Request",
+    message: `Parent ${parent.name} requested linking to student ${student.name} (${student.studentIdCode}).`,
+    meta: { linkId: link._id.toString(), link: "/admin/parents" },
   });
 
   await recordAudit({

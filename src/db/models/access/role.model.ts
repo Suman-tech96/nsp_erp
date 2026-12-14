@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 import type { UserRole } from "@/types/auth";
 
 export interface IRole extends Document {
@@ -34,6 +35,8 @@ const RoleSchema = new Schema<IRole>(
   },
   { timestamps: true }
 );
+
+RoleSchema.plugin(auditFieldsPlugin);
 
 export const RoleModel: Model<IRole> =
   mongoose.models.Role || mongoose.model<IRole>("Role", RoleSchema);

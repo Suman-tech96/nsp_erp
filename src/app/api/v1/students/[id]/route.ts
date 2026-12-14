@@ -6,6 +6,7 @@ import { ParentModel } from "@/db/models/people/parent.model";
 import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { UserModel } from "@/db/models/access/user.model";
 import { ok, fail } from "@/lib/api/response";
+import { hashPassword } from "@/lib/auth/password";
 import { requirePermission } from "@/lib/rbac/guard";
 import { recordAudit } from "@/modules/shared/audit.service";
 
@@ -25,6 +26,7 @@ const updateSchema = z.object({
   studentTypes: z.array(z.enum(["normal", "course"])).min(1).optional(),
   accountStatus: z.enum(["active", "deactivated"]).optional(),
   guardianConsentConsented: z.boolean().optional(),
+  newPassword: z.string().min(8).optional().or(z.literal("")),
 });
 
 export async function GET(
@@ -59,7 +61,7 @@ export async function PATCH(
   const student = await StudentModel.findById(id);
   if (!student) return fail("NOT_FOUND", "Student not found.", 404);
 
-  const { guardianConsentConsented, email, birthDate, ...rest } = parsed.data;
+  const { guardianConsentConsented, email, birthDate, newPassword, ...rest } = parsed.data;
   if (email) {
     const cleanEmail = email.trim().toLowerCase();
     if (cleanEmail !== student.email) {
@@ -109,12 +111,13 @@ export async function PATCH(
     }
   }
 
-  if (student.userId && (parsed.data.studentTypes || parsed.data.name || email || parsed.data.accountStatus)) {
+  if (student.userId && (parsed.data.studentTypes || parsed.data.name || email || parsed.data.accountStatus || newPassword)) {
     const nextRole = parsed.data.studentTypes
       ? parsed.data.studentTypes.includes("course")
         ? "course_student"
         : "normal_student"
       : undefined;
+    const newHash = newPassword ? await hashPassword(newPassword) : undefined;
     await UserModel.findByIdAndUpdate(student.userId, {
       $set: {
         ...(parsed.data.studentTypes ? { studentTypes: parsed.data.studentTypes } : {}),
@@ -122,9 +125,17 @@ export async function PATCH(
         ...(parsed.data.name ? { name: parsed.data.name } : {}),
         ...(email ? { email: email.trim().toLowerCase() } : {}),
         ...(parsed.data.accountStatus ? { status: parsed.data.accountStatus } : {}),
+        ...(newHash ? { passwordHash: newHash } : {}),
       },
       ...(parsed.data.accountStatus === "deactivated" ? { $inc: { sessionVersion: 1 } } : {}),
     });
+
+    if (newHash && student.parentEmail && student.parentEmail === student.email) {
+      await UserModel.updateMany(
+        { email: student.parentEmail, role: "parent" },
+        { $set: { passwordHash: newHash } }
+      );
+    }
   }
 
   await recordAudit({

@@ -11,6 +11,7 @@ import { HolidayModel } from "@/db/models/system/holiday.model";
 import { InstitutionSettingModel } from "@/db/models/system/institution-setting.model";
 import { dispatchAbsenceAlerts } from "@/lib/notifications/dispatcher";
 import { recordAudit } from "@/modules/shared/audit.service";
+import { notifyAdminsInApp } from "@/lib/notifications/in-app";
 import { ServiceError } from "@/modules/shared/student.service";
 
 export function normalizeUtcDate(dateStr: string): Date {
@@ -210,6 +211,12 @@ export async function editAttendanceRecord(
       requestedAt: new Date(),
     };
     await record.save();
+    await notifyAdminsInApp({
+      type: "general",
+      title: "Attendance Edit Pending Approval",
+      message: `A 24h+ attendance edit (${record.status} → ${input.newStatus}) was requested and awaits Admin approval.`,
+      meta: { recordId: record._id.toString(), link: "/admin/attendance" },
+    });
     return { status: "pending_approval", record };
   }
 

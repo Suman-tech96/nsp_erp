@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, LogOut, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sidebar } from "@/components/layout/sidebar";
 import { StudentTypeSwitcher } from "@/components/layout/student-type-switcher";
+import { PageLoaderOverlay } from "@/components/shared/page-loader";
 import { useCachedFetch } from "@/hooks/use-cached-fetch";
 import { useStudentMode } from "@/hooks/use-student-mode";
+import { resolveNotificationHref } from "@/lib/notifications/links";
+import { useBlockingLoading } from "@/lib/utils/loading-tracker";
 import type { NotifItem } from "@/components/shared/notifications-view";
 import type { SessionUser } from "@/types/auth";
 
@@ -21,10 +24,23 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [navigating, setNavigating] = useState(false);
+  const fetchingFromDb = useBlockingLoading();
   const bellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setNavigating(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!navigating) return;
+    const timer = setTimeout(() => setNavigating(false), 8000);
+    return () => clearTimeout(timer);
+  }, [navigating]);
   const { mode, setMode, canSwitch } = useStudentMode(user.studentTypes);
 
   const { data: notifications = [], mutate: mutateNotifs, reload: reloadNotifs } =
@@ -52,7 +68,7 @@ export function AppShell({
   }, [bellOpen]);
 
   const handleMarkAllRead = useCallback(async () => {
-    mutateNotifs((prev) => (prev ?? []).map((n) => ({ ...n, read: true })));
+    mutateNotifs([]);
     await fetch("/api/v1/notifications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -60,6 +76,19 @@ export function AppShell({
     });
     await reloadNotifs();
   }, [mutateNotifs, reloadNotifs]);
+
+  const handleMarkOneRead = useCallback(
+    async (id: string) => {
+      mutateNotifs((prev) => (prev ?? []).filter((n) => n._id !== id));
+      await fetch("/api/v1/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      await reloadNotifs();
+    },
+    [mutateNotifs, reloadNotifs]
+  );
 
   const handleLogout = useCallback(async () => {
     setLoggingOut(true);
@@ -73,7 +102,18 @@ export function AppShell({
   }, [router]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen overflow-hidden bg-background print:h-auto print:overflow-visible print:bg-white">
+      {(navigating || loggingOut || fetchingFromDb) && (
+        <PageLoaderOverlay
+          message={
+            loggingOut
+              ? "Signing out..."
+              : navigating
+                ? "Loading page..."
+                : "Loading data..."
+          }
+        />
+      )}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
@@ -81,8 +121,8 @@ export function AppShell({
         Skip to main content
       </a>
       {/* Desktop sidebar */}
-      <div className="hidden md:flex md:h-screen md:shrink-0">
-        <Sidebar role={user.role} studentMode={mode} />
+      <div className="hidden md:flex md:h-screen md:shrink-0 print:hidden">
+        <Sidebar role={user.role} studentMode={mode} onNavigate={() => setNavigating(true)} />
       </div>
 
       {/* Mobile drawer */}
@@ -96,7 +136,10 @@ export function AppShell({
             <Sidebar
               role={user.role}
               studentMode={mode}
-              onNavigate={() => setMobileOpen(false)}
+              onNavigate={() => {
+                setMobileOpen(false);
+                setNavigating(true);
+              }}
             />
             <button
               type="button"
@@ -111,8 +154,8 @@ export function AppShell({
       )}
 
       {/* Main content */}
-      <div className="flex flex-1 flex-col min-w-0 h-screen overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-white px-4 md:px-6">
+      <div className="flex flex-1 flex-col min-w-0 h-screen overflow-hidden print:h-auto print:overflow-visible">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-white px-4 md:px-6 print:hidden">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -169,21 +212,52 @@ export function AppShell({
                         No notifications yet.
                       </p>
                     ) : (
-                      notifications.slice(0, 6).map((n) => (
-                        <div
-                          key={n._id}
-                          className={`px-3 py-2.5 text-xs ${n.read ? "bg-white" : "bg-primary/5"}`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-medium text-foreground">{n.title}</p>
-                            {!n.read && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />}
+                      notifications.slice(0, 6).map((n) => {
+                        const targetHref = resolveNotificationHref(n, user.role, pathname);
+                        return (
+                          <div
+                            key={n._id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setBellOpen(false);
+                              setNavigating(true);
+                              void handleMarkOneRead(n._id);
+                              router.push(targetHref);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setBellOpen(false);
+                                setNavigating(true);
+                                void handleMarkOneRead(n._id);
+                                router.push(targetHref);
+                              }
+                            }}
+                            className={`cursor-pointer px-3 py-2.5 text-xs transition-colors hover:bg-muted/60 ${
+                              n.read ? "bg-white" : "bg-primary/5"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-medium text-foreground">{n.title}</p>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleMarkOneRead(n._id);
+                                }}
+                                className="shrink-0 text-[10px] font-medium text-primary hover:underline"
+                              >
+                                Mark read
+                              </button>
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-muted-foreground">{n.message}</p>
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                              {new Date(n.createdAt).toLocaleString("en-GB")}
+                            </p>
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-muted-foreground">{n.message}</p>
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            {new Date(n.createdAt).toLocaleString()}
-                          </p>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                   <div className="border-t border-border px-3 py-2 text-center">
@@ -218,7 +292,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 print:overflow-visible print:p-0">
           {children}
         </main>
       </div>

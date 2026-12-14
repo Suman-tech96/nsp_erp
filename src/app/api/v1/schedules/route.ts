@@ -2,6 +2,11 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/db/connection";
 import { ScheduleModel } from "@/db/models/daily-work/schedule.model";
+import { ActivityModel } from "@/db/models/activities/activity.model";
+import { BatchModel } from "@/db/models/academics/batch.model";
+import { ClassSectionModel } from "@/db/models/academics/class.model";
+import { SubjectModel } from "@/db/models/academics/subject.model";
+import { StaffProfileModel } from "@/db/models/people/staff-profile.model";
 import { ok, fail } from "@/lib/api/response";
 import { requireAuth, requirePermission } from "@/lib/rbac/guard";
 import {
@@ -49,16 +54,34 @@ export async function GET(req: NextRequest) {
   const batchId = searchParams.get("batchId") ?? undefined;
   const targetType = searchParams.get("targetType") as "activity" | "academic" | null;
 
-  if (auth.user.role === "normal_student" || auth.user.role === "course_student") {
+  if (auth.user.role === "normal_student" || auth.user.role === "course_student" || auth.user.role === "parent") {
     await connectDB();
+    void ActivityModel;
+    void BatchModel;
+    void ClassSectionModel;
+    void SubjectModel;
+    void StaffProfileModel;
     const { StudentModel } = await import("@/db/models/people/student.model");
     const { ActivityAllocationModel } = await import("@/db/models/activities/activity-allocation.model");
     const { CourseEnrollmentModel } = await import("@/db/models/academics/course-enrollment.model");
+
     const stu = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
-    if (!stu) return ok([]);
+    let studentId = stu?._id;
+    if (!studentId && auth.user.role === "parent") {
+      const { ParentModel } = await import("@/db/models/people/parent.model");
+      const { ParentStudentLinkModel } = await import("@/db/models/people/parent-student-link.model");
+      const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+      if (parent) {
+        const link = await ParentStudentLinkModel.findOne({ parentId: parent._id, status: "verified" })
+          .select("studentId")
+          .lean();
+        if (link?.studentId) studentId = link.studentId;
+      }
+    }
+    if (!studentId) return ok([]);
     const [allocs, enrs] = await Promise.all([
-      ActivityAllocationModel.find({ studentId: stu._id, status: "active" }).select("activityId").lean(),
-      CourseEnrollmentModel.find({ studentId: stu._id, status: "active" }).select("batchId").lean(),
+      ActivityAllocationModel.find({ studentId, status: "active" }).select("activityId").lean(),
+      CourseEnrollmentModel.find({ studentId, status: "active" }).select("batchId").lean(),
     ]);
     const actIds = allocs.map((a) => a.activityId);
     const batIds = enrs.map((e) => e.batchId);
@@ -66,6 +89,26 @@ export async function GET(req: NextRequest) {
       $or: [{ activityId: { $in: actIds } }, { batchId: { $in: batIds } }],
     })
       .populate("activityId", "name category")
+      .populate("batchId", "name")
+      .populate("classId", "name section")
+      .populate("subjectId", "name code")
+      .populate("staffId", "name")
+      .lean();
+    return ok(items);
+  }
+
+  if (auth.user.role === "teacher") {
+    await connectDB();
+    void ActivityModel;
+    void BatchModel;
+    void ClassSectionModel;
+    void SubjectModel;
+    const staff = await StaffProfileModel.findOne({ userId: auth.user.id }).select("_id").lean();
+    if (!staff) return ok([]);
+    const items = await ScheduleModel.find({ staffId: staff._id })
+      .populate("activityId", "name category")
+      .populate("batchId", "name")
+      .populate("classId", "name section")
       .populate("subjectId", "name code")
       .populate("staffId", "name")
       .lean();

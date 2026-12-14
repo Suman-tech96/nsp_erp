@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
 
   await connectDB();
-  const items = await NotificationModel.find({ userId: auth.user.id })
+  const items = await NotificationModel.find({ userId: auth.user.id, read: false })
     .sort({ createdAt: -1 })
     .limit(50)
     .lean();
@@ -24,15 +24,30 @@ export async function PATCH(req: NextRequest) {
   await connectDB();
 
   if (body?.id) {
-    const updated = await NotificationModel.findOneAndUpdate(
-      { _id: body.id, userId: auth.user.id },
-      { $set: { read: true } },
-      { new: true }
-    ).lean();
-    if (!updated) return fail("NOT_FOUND", "Notification not found.", 404);
-    return ok(updated);
+    const removed = await NotificationModel.findOneAndDelete({
+      _id: body.id,
+      userId: auth.user.id,
+    }).lean();
+    if (!removed) return fail("NOT_FOUND", "Notification not found.", 404);
+    return ok({ deleted: true, id: body.id });
   }
 
-  await NotificationModel.updateMany({ userId: auth.user.id, read: false }, { $set: { read: true } });
-  return ok({ markedAllRead: true });
+  await NotificationModel.deleteMany({ userId: auth.user.id });
+  return ok({ clearedAll: true });
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
+  const id = new URL(req.url).searchParams.get("id");
+  await connectDB();
+
+  if (id) {
+    await NotificationModel.findOneAndDelete({ _id: id, userId: auth.user.id });
+    return ok({ deleted: true, id });
+  }
+
+  await NotificationModel.deleteMany({ userId: auth.user.id });
+  return ok({ clearedAll: true });
 }

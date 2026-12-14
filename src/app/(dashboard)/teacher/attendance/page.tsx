@@ -228,7 +228,7 @@ export default function TeacherAttendancePage() {
             {sessions.map((s) => (
               <div key={s._id} className="rounded border border-border p-3 text-sm space-y-2">
                 <p className="font-medium">
-                  {new Date(s.date).toLocaleDateString()} — {s.activityId?.name || s.batchId?.name} {s.subjectId?.name ? `(${s.subjectId.name})` : ""}
+                  {new Date(s.date).toLocaleDateString("en-GB")} — {s.activityId?.name || s.batchId?.name} {s.subjectId?.name ? `(${s.subjectId.name})` : ""}
                 </p>
                 <div className="space-y-1">
                   {s.records.map((r) => (

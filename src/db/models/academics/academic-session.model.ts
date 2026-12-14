@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IAcademicSession extends Document {
   name: string; // e.g., "2026-27"
@@ -18,6 +19,8 @@ const AcademicSessionSchema = new Schema<IAcademicSession>(
   },
   { timestamps: true }
 );
+
+AcademicSessionSchema.plugin(auditFieldsPlugin);
 
 export const AcademicSessionModel: Model<IAcademicSession> =
   mongoose.models.AcademicSession ||

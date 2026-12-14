@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface ICourse extends Document {
   name: string;
@@ -20,6 +21,8 @@ const CourseSchema = new Schema<ICourse>(
   },
   { timestamps: true }
 );
+
+CourseSchema.plugin(auditFieldsPlugin);
 
 export const CourseModel: Model<ICourse> =
   mongoose.models.Course || mongoose.model<ICourse>("Course", CourseSchema);

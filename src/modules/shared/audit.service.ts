@@ -1,9 +1,11 @@
 import { connectDB } from "@/db/connection";
 import { AuditLogModel } from "@/db/models/system/audit-log.model";
+import { getCurrentActor } from "@/db/plugins/audit-fields.plugin";
 import { maskMobile } from "@/lib/utils/mask";
 
 export interface AuditEntryInput {
   actorId?: string;
+  actorName?: string;
   actorRole?: string;
   action: string;
   area: string;
@@ -25,8 +27,10 @@ function sanitizeDetails(details?: Record<string, unknown>) {
 export async function recordAudit(entry: AuditEntryInput): Promise<void> {
   try {
     await connectDB();
+    const currentActor = getCurrentActor();
     await AuditLogModel.create({
-      actorId: entry.actorId,
+      actorId: entry.actorId ?? currentActor?.userId,
+      actorName: entry.actorName ?? currentActor?.userName,
       actorRole: entry.actorRole,
       action: entry.action,
       area: entry.area,

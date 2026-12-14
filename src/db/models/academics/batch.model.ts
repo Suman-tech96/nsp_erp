@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IBatch extends Document {
   name: string;
@@ -20,6 +21,8 @@ const BatchSchema = new Schema<IBatch>(
   },
   { timestamps: true }
 );
+
+BatchSchema.plugin(auditFieldsPlugin);
 
 export const BatchModel: Model<IBatch> =
   mongoose.models.Batch || mongoose.model<IBatch>("Batch", BatchSchema);

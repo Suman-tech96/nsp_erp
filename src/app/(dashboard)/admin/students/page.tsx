@@ -6,7 +6,6 @@ import { useDebouncedValue } from "@/hooks/use-debounce";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PasswordInput } from "@/components/ui/password-input";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -37,14 +36,13 @@ interface StudentRecord {
 }
 
 export default function AdminStudentsPage() {
-  const [tab, setTab] = useState<"all" | "normal" | "course" | "pending">("all");
+  const [tab, setTab] = useState<"all" | "normal" | "course">("all");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 250);
   const studentsUrl = useMemo(() => {
     const qs = new URLSearchParams();
     if (debouncedSearch.trim()) qs.set("search", debouncedSearch.trim());
     if (tab === "normal" || tab === "course") qs.set("type", tab);
-    if (tab === "pending") qs.set("status", "pending");
     const q = qs.toString();
     return q ? `/api/v1/students?${q}` : "/api/v1/students";
   }, [debouncedSearch, tab]);
@@ -82,12 +80,16 @@ export default function AdminStudentsPage() {
   const [otpCode, setOtpCode] = useState("");
   const [sendingOtp, setSendingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpExpiresIn, setOtpExpiresIn] = useState(0);
 
   useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    if (resendCooldown <= 0 && otpExpiresIn <= 0) return;
+    const t = setTimeout(() => {
+      if (resendCooldown > 0) setResendCooldown((c) => c - 1);
+      if (otpExpiresIn > 0) setOtpExpiresIn((c) => c - 1);
+    }, 1000);
     return () => clearTimeout(t);
-  }, [resendCooldown]);
+  }, [resendCooldown, otpExpiresIn]);
 
   // View / Edit modal state
   const [viewing, setViewing] = useState<StudentRecord | null>(null);
@@ -116,13 +118,6 @@ export default function AdminStudentsPage() {
     skipped: number;
     errors: Array<{ row: number; field: string; message: string }>;
   } | null>(null);
-
-  // Approval state
-  const [approving, setApproving] = useState<StudentRecord | null>(null);
-  const [assignNormal, setAssignNormal] = useState(true);
-  const [assignCourse, setAssignCourse] = useState(false);
-  const [initialPassword, setInitialPassword] = useState("");
-  const [approvingBusy, setApprovingBusy] = useState(false);
 
   const loadStudents = useCallback(async () => {
     invalidateApiCache("/api/v1/students");
@@ -154,7 +149,8 @@ export default function AdminStudentsPage() {
       }
       setOtpSent(true);
       setResendCooldown(60);
-      setNotice(`A 6-digit verification OTP has been sent to ${email}. Please check the inbox and enter it below.`);
+      setOtpExpiresIn(300);
+      setNotice(`A 6-digit verification OTP (valid for 5 minutes) has been sent to ${email}.`);
     } finally {
       setSendingOtp(false);
     }
@@ -213,7 +209,9 @@ export default function AdminStudentsPage() {
     setAdmissionDetails("");
     setOtpSent(false);
     setOtpCode("");
-    setNotice("Email verified and student added as Pending approval.");
+    setOtpExpiresIn(0);
+    setResendCooldown(0);
+    setNotice(`Student registered & ID generated: ${data.data?.studentIdCode || "Assigned"}`);
     await loadStudents();
   }
 
@@ -257,52 +255,24 @@ export default function AdminStudentsPage() {
     await loadStudents();
   }
 
-  async function handleApprove(decision: "approve" | "reject") {
-    if (!approving || approvingBusy) return;
+  async function handleQuickApprove(student: StudentRecord) {
     setError(null);
     setNotice(null);
-    const types: Array<"normal" | "course"> = [];
-    if (assignNormal) types.push("normal");
-    if (assignCourse) types.push("course");
-
-    if (decision === "approve" && types.length === 0) {
-      setError("Please select at least one student type (Normal or Course).");
+    const res = await fetch(`/api/v1/students/${student._id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        decision: "approve",
+        studentTypes: student.preferredTypes?.length ? student.preferredTypes : ["normal"],
+      }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      setError(data.error?.message || "Approval failed.");
       return;
     }
-    if (decision === "approve" && initialPassword && initialPassword.length < 8) {
-      setError("Initial password must be at least 8 characters.");
-      return;
-    }
-
-    setApprovingBusy(true);
-    try {
-      const res = await fetch(`/api/v1/students/${approving._id}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          studentTypes: types,
-          ...(initialPassword ? { initialPassword } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        setError(data.error?.message || "Approval action failed.");
-        return;
-      }
-      setApproving(null);
-      setInitialPassword("");
-      setNotice(
-        decision === "approve"
-          ? `Approved! Student ID: ${data.data.studentIdCode}`
-          : "Application rejected."
-      );
-      await loadStudents();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Approval request failed.");
-    } finally {
-      setApprovingBusy(false);
-    }
+    setNotice(`${student.name} verified & approved! Student ID: ${data.data.studentIdCode}`);
+    await loadStudents();
   }
 
   async function handleActivate(student: StudentRecord) {
@@ -465,7 +435,14 @@ export default function AdminStudentsPage() {
 
               {otpSent && (
                 <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3">
-                  <p className="text-sm font-medium">Email Verification OTP *</p>
+                  <div className="flex items-center justify-between text-xs font-medium">
+                    <span className="text-sm">Email Verification OTP *</span>
+                    <span className={otpExpiresIn > 0 ? "text-primary" : "text-destructive"}>
+                      {otpExpiresIn > 0
+                        ? `Expires in ${String(Math.floor(otpExpiresIn / 60)).padStart(2, "0")}:${String(otpExpiresIn % 60).padStart(2, "0")}`
+                        : "OTP expired — please resend"}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <Input
                       type="text"
@@ -505,7 +482,7 @@ export default function AdminStudentsPage() {
                   {sendingOtp
                     ? "Sending OTP..."
                     : otpSent
-                    ? "Verify OTP & Create Pending Student"
+                    ? "Verify OTP & Submit Student"
                     : "Send Email OTP"}
                 </Button>
               </div>
@@ -526,7 +503,7 @@ export default function AdminStudentsPage() {
           <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
             <p><span className="font-medium">Student ID:</span> {viewing.studentIdCode || "Pending"}</p>
             <p><span className="font-medium">Email:</span> {viewing.email}</p>
-            <p><span className="font-medium">Birth Date:</span> {new Date(viewing.birthDate).toLocaleDateString()} ({viewing.isMinor ? "Minor" : "Adult"})</p>
+            <p><span className="font-medium">Birth Date:</span> {new Date(viewing.birthDate).toLocaleDateString("en-GB")} ({viewing.isMinor ? "Minor" : "Adult"})</p>
             <p><span className="font-medium">Student Address:</span> {viewing.address}</p>
             <p><span className="font-medium">Parent Name:</span> {viewing.parentName || "-"}</p>
             <p><span className="font-medium">Parent Email:</span> {viewing.parentEmail || "-"}</p>
@@ -647,57 +624,12 @@ export default function AdminStudentsPage() {
         </CardContent>
       </Card>
 
-      {/* Approval Panel */}
-      {approving && (
-        <Card className="border-primary">
-          <CardHeader>
-            <CardTitle>Approve / Reject: {approving.name}</CardTitle>
-            <CardDescription>
-              Minor: {approving.isMinor ? "Yes" : "No"} | Guardian Consent:{" "}
-              {approving.guardianConsent?.consented ? "Recorded" : "Missing"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {error && <div className="rounded bg-red-50 p-2.5 text-sm text-red-700">{error}</div>}
-            <div className="flex gap-4 text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={assignNormal} onChange={(e) => setAssignNormal(e.target.checked)} />
-                Assign Normal (Activities)
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={assignCourse} onChange={(e) => setAssignCourse(e.target.checked)} />
-                Assign Course (Academics)
-              </label>
-            </div>
-            <div className="max-w-xs">
-              <PasswordInput
-                minLength={8}
-                placeholder="Set Login Password (min 8, optional)"
-                value={initialPassword}
-                onChange={(e) => setInitialPassword(e.target.value)}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button type="button" disabled={approvingBusy} onClick={() => handleApprove("approve")}>
-                {approvingBusy ? "Processing..." : "Approve & Generate ID"}
-              </Button>
-              <Button type="button" variant="destructive" disabled={approvingBusy} onClick={() => handleApprove("reject")}>
-                {approvingBusy ? "Processing..." : "Reject"}
-              </Button>
-              <Button type="button" variant="ghost" disabled={approvingBusy} onClick={() => { setApproving(null); setError(null); }}>
-                Cancel
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Tabs & Search */}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
-              {(["all", "normal", "course", "pending"] as const).map((t) => (
+              {(["all", "normal", "course"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -706,7 +638,7 @@ export default function AdminStudentsPage() {
                     tab === t ? "bg-white shadow-sm" : "text-muted-foreground"
                   }`}
                 >
-                  {t === "pending" ? "Pending Approvals" : t}
+                  {t}
                 </button>
               ))}
             </div>
@@ -787,15 +719,8 @@ export default function AdminStudentsPage() {
                             Edit
                           </Button>
                           {s.admissionStatus === "pending" && (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setApproving(s);
-                                setAssignNormal(s.preferredTypes.includes("normal"));
-                                setAssignCourse(s.preferredTypes.includes("course"));
-                              }}
-                            >
-                              Review
+                            <Button type="button" size="sm" onClick={() => handleQuickApprove(s)}>
+                              Approve
                             </Button>
                           )}
                           {s.admissionStatus === "approved" && (

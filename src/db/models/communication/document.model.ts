@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type DocumentCategory =
   | "study_material"
@@ -17,6 +18,7 @@ export interface IDocumentRecord extends Document {
   storageKey: string;
   externalUrl?: string;
   audience: "everyone" | "normal_students" | "course_students" | "parents" | "teachers";
+  targetStudentId?: mongoose.Types.ObjectId;
   status: "Draft" | "Pending approval" | "Published" | "Archived";
   uploadedBy: mongoose.Types.ObjectId;
   approvedBy?: mongoose.Types.ObjectId;
@@ -44,6 +46,7 @@ const DocumentSchema = new Schema<IDocumentRecord>(
       default: "everyone",
       index: true,
     },
+    targetStudentId: { type: Schema.Types.ObjectId, ref: "Student", index: true },
     status: {
       type: String,
       enum: ["Draft", "Pending approval", "Published", "Archived"],
@@ -57,6 +60,15 @@ const DocumentSchema = new Schema<IDocumentRecord>(
 );
 
 DocumentSchema.index({ status: 1, audience: 1, createdAt: -1 });
+
+DocumentSchema.plugin(auditFieldsPlugin);
+
+if (
+  mongoose.models.DocumentRecord &&
+  !mongoose.models.DocumentRecord.schema.path("targetStudentId")
+) {
+  mongoose.deleteModel("DocumentRecord");
+}
 
 export const DocumentModel: Model<IDocumentRecord> =
   mongoose.models.DocumentRecord ||

@@ -15,6 +15,8 @@ const updateSchema = z.object({
   enableSuperAdminDashboard: z.boolean().optional(),
   smsSenderId: z.string().optional(),
   dltEntityId: z.string().optional(),
+  upiId: z.string().trim().optional(),
+  feeQrCodeUrl: z.string().trim().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -38,6 +40,13 @@ export async function PATCH(req: NextRequest) {
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", "Invalid settings payload.", 400, parsed.error.flatten());
+  }
+
+  if (
+    (parsed.data.upiId !== undefined || parsed.data.feeQrCodeUrl !== undefined) &&
+    auth.user.role !== "super_admin"
+  ) {
+    return fail("FORBIDDEN", "Only Super Admin can edit UPI ID and QR Scanner settings.", 403);
   }
 
   await connectDB();

@@ -1,6 +1,10 @@
 import { connectDB } from "@/db/connection";
 import { CourseEnrollmentModel } from "@/db/models/academics/course-enrollment.model";
+import { AcademicSessionModel } from "@/db/models/academics/academic-session.model";
+import { CourseModel } from "@/db/models/academics/course.model";
 import { BatchModel } from "@/db/models/academics/batch.model";
+import { ClassSectionModel } from "@/db/models/academics/class.model";
+import { SubjectModel } from "@/db/models/academics/subject.model";
 import { StudentModel } from "@/db/models/people/student.model";
 import { notifyStudentAndParentsInApp } from "@/lib/notifications/in-app";
 import { recordAudit } from "@/modules/shared/audit.service";
@@ -8,6 +12,10 @@ import { ServiceError } from "@/modules/shared/student.service";
 
 export async function listEnrollments(params?: { studentId?: string; batchId?: string; status?: string }) {
   await connectDB();
+  void AcademicSessionModel;
+  void CourseModel;
+  void ClassSectionModel;
+  void SubjectModel;
   const filter: Record<string, unknown> = {};
   if (params?.studentId) filter.studentId = params.studentId;
   if (params?.batchId) filter.batchId = params.batchId;
@@ -80,6 +88,12 @@ export async function enrollStudentInCourse(
     throw new ServiceError("DUPLICATE_ROLL_NUMBER", `Roll number '${roll}' is already used in this batch.`, 409);
   }
 
+  let finalSubjectIds = input.subjectIds;
+  if (!finalSubjectIds || finalSubjectIds.length === 0) {
+    const courseSubjects = await SubjectModel.find({ courseId: input.courseId }).select("_id").lean();
+    finalSubjectIds = courseSubjects.map((s) => s._id.toString());
+  }
+
   const enrollment = await CourseEnrollmentModel.create({
     studentId: student._id,
     sessionId: input.sessionId,
@@ -87,7 +101,7 @@ export async function enrollStudentInCourse(
     batchId: batch._id,
     ...(input.classId ? { classId: input.classId } : {}),
     rollNumber: roll,
-    subjectIds: input.subjectIds,
+    subjectIds: finalSubjectIds,
     startDate: new Date(),
     status: "active",
     enrolledBy: actor.id,

@@ -29,16 +29,28 @@ export default function RegisterPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpExpiresIn, setOtpExpiresIn] = useState(0);
 
   useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    if (resendCooldown <= 0 && otpExpiresIn <= 0) return;
+    const t = setTimeout(() => {
+      if (resendCooldown > 0) setResendCooldown((c) => c - 1);
+      if (otpExpiresIn > 0) setOtpExpiresIn((c) => c - 1);
+    }, 1000);
     return () => clearTimeout(t);
-  }, [resendCooldown]);
+  }, [resendCooldown, otpExpiresIn]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [doneStudentId, setDoneStudentId] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+
+  function formatMmSs(seconds: number) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
 
   function toggleType(t: "normal" | "course") {
     setPreferredTypes((prev) =>
@@ -64,7 +76,10 @@ export default function RegisterPage() {
       }
       setOtpSent(true);
       setResendCooldown(60);
-      setInfo("A 6-digit verification OTP has been sent to your email. Please check your inbox.");
+      setOtpExpiresIn(300);
+      setInfo("A 6-digit verification OTP (valid for 5 minutes) has been sent to your email.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send verification OTP.");
     } finally {
       setLoading(false);
     }
@@ -112,7 +127,10 @@ export default function RegisterPage() {
         setError(data.error?.message || "Registration failed.");
         return;
       }
+      setDoneStudentId(data.data?.studentIdCode || null);
       setDone(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed.");
     } finally {
       setLoading(false);
     }
@@ -123,15 +141,17 @@ export default function RegisterPage() {
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>Application Submitted</CardTitle>
-            <CardDescription>Status: Pending Admin Approval</CardDescription>
+            <CardTitle>Registration Complete</CardTitle>
+            <CardDescription>
+              {doneStudentId ? `Student ID: ${doneStudentId}` : "Account Active"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
             <p>
-              Your admission request has been submitted. Once Admin approves your application and assigns your Student ID, you will receive an email.
+              Your admission is registered and your Student ID ({doneStudentId || "assigned"}) and account have been created. A welcome email has been sent to your inbox.
             </p>
             <Link href="/login" className="inline-block font-medium text-primary hover:underline">
-              ← Back to Sign In
+              ← Sign In Now
             </Link>
           </CardContent>
         </Card>
@@ -145,7 +165,7 @@ export default function RegisterPage() {
         <CardHeader>
           <CardTitle>Student Admission Registration</CardTitle>
           <CardDescription>
-            Verify your email via OTP and complete student &amp; parent details. OTP verification does not grant admission until Admin approves.
+            Verify your email via 5-minute OTP and complete student &amp; parent details. Your Student ID will be generated automatically.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -236,24 +256,32 @@ export default function RegisterPage() {
             </label>
 
             {otpSent && (
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  type="text"
-                  maxLength={6}
-                  placeholder="Enter 6-digit Email OTP *"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  required
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={loading || resendCooldown > 0}
-                  onClick={(e) => handleSendOtp(e as unknown as React.FormEvent)}
-                >
-                  {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : "Resend OTP"}
-                </Button>
+              <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                <div className="flex items-center justify-between text-xs font-medium">
+                  <span>Email Verification OTP</span>
+                  <span className={otpExpiresIn > 0 ? "text-primary" : "text-destructive"}>
+                    {otpExpiresIn > 0 ? `Expires in ${formatMmSs(otpExpiresIn)}` : "OTP expired — please resend"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    type="text"
+                    maxLength={6}
+                    placeholder="Enter 6-digit Email OTP *"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    required
+                    className="flex-1 bg-white"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={loading || resendCooldown > 0}
+                    onClick={(e) => handleSendOtp(e as unknown as React.FormEvent)}
+                  >
+                    {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : "Resend OTP"}
+                  </Button>
+                </div>
               </div>
             )}
 

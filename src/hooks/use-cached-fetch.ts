@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { beginBlockingLoad } from "@/lib/utils/loading-tracker";
 
 interface CacheEntry<T> {
   data: T;
@@ -106,6 +107,7 @@ export function useCachedFetch<T>(
         setError(null);
       }
 
+      const endBlocking = !entry ? beginBlockingLoad() : null;
       try {
         const fresh = await fetchJsonEnvelope<T>(url);
         if (mountedRef.current) {
@@ -118,6 +120,7 @@ export function useCachedFetch<T>(
         }
         return undefined;
       } finally {
+        endBlocking?.();
         if (mountedRef.current) {
           setLoading(false);
           setValidating(false);

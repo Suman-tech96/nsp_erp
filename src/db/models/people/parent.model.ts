@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IParent extends Document {
   userId: mongoose.Types.ObjectId;
@@ -22,6 +23,8 @@ const ParentSchema = new Schema<IParent>(
   },
   { timestamps: true }
 );
+
+ParentSchema.plugin(auditFieldsPlugin);
 
 export const ParentModel: Model<IParent> =
   mongoose.models.Parent || mongoose.model<IParent>("Parent", ParentSchema);

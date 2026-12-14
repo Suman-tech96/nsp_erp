@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IParticipationRecord extends Document {
   studentId: mongoose.Types.ObjectId;
@@ -28,6 +29,8 @@ const ParticipationRecordSchema = new Schema<IParticipationRecord>(
   },
   { timestamps: true }
 );
+
+ParticipationRecordSchema.plugin(auditFieldsPlugin);
 
 export const ParticipationRecordModel: Model<IParticipationRecord> =
   mongoose.models.ParticipationRecord ||

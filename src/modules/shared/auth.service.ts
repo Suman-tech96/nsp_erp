@@ -1,5 +1,6 @@
 import { connectDB } from "@/db/connection";
 import { UserModel } from "@/db/models/access/user.model";
+import { StudentModel } from "@/db/models/people/student.model";
 import { OtpRequestModel, type OtpPurpose } from "@/db/models/access/otp-request.model";
 import {
   generateOtpCode,
@@ -220,16 +221,34 @@ export async function loginWithPassword(
 ) {
   await connectDB();
   await ensureInitialSuperAdmin();
-  const cleanId = identifier.trim();
+  const cleanId = identifier.trim().toLowerCase();
   const isEmail = cleanId.includes("@");
 
   let user = null;
   if (isEmail) {
-    // If parent & student share the same email, email login prioritizes non-student (parent/staff)
-    const candidates = await UserModel.find({ email: cleanId.toLowerCase() }).select("+passwordHash");
-    user = candidates.find((u) => u.role === "parent" || u.role === "super_admin" || u.role === "admin" || u.role === "teacher" || u.role === "management") || candidates[0] || null;
+    // Prioritize staff, then student (so shared student/parent email opens the unified Student panel), then parent
+    const candidates = await UserModel.find({ email: cleanId }).select("+passwordHash");
+    user =
+      candidates.find(
+        (u) =>
+          u.role === "super_admin" ||
+          u.role === "admin" ||
+          u.role === "teacher" ||
+          u.role === "management"
+      ) ||
+      candidates.find((u) => u.role === "course_student" || u.role === "normal_student") ||
+      candidates[0] ||
+      null;
   } else {
-    user = await UserModel.findOne({ studentIdCode: cleanId }).select("+passwordHash");
+    const escapedId = cleanId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const idRegex = new RegExp(`^${escapedId}$`, "i");
+    user = await UserModel.findOne({ studentIdCode: idRegex }).select("+passwordHash");
+    if (!user) {
+      const stu = await StudentModel.findOne({ studentIdCode: idRegex }).select("userId").lean();
+      if (stu?.userId) {
+        user = await UserModel.findById(stu.userId).select("+passwordHash");
+      }
+    }
   }
 
   if (!user || !user.passwordHash) {

@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 import type { AccountStatus, StudentType, UserRole } from "@/types/auth";
 
 export interface IUser extends Document {
@@ -40,7 +41,7 @@ const UserSchema = new Schema<IUser>(
     },
     mobile: { type: String, trim: true, sparse: true, index: true },
     email: { type: String, trim: true, lowercase: true, sparse: true, index: true },
-    studentIdCode: { type: String, trim: true, unique: true, sparse: true },
+    studentIdCode: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
     passwordHash: { type: String, select: false },
     status: {
       type: String,
@@ -53,6 +54,8 @@ const UserSchema = new Schema<IUser>(
   },
   { timestamps: true }
 );
+
+UserSchema.plugin(auditFieldsPlugin);
 
 export const UserModel: Model<IUser> =
   mongoose.models.User || mongoose.model<IUser>("User", UserSchema);

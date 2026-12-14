@@ -4,6 +4,7 @@ import { MarkModel } from "@/db/models/exams/mark.model";
 import { CourseEnrollmentModel } from "@/db/models/academics/course-enrollment.model";
 import { StudentModel } from "@/db/models/people/student.model";
 import { parseSpreadsheetBuffer } from "@/lib/utils/csv-excel";
+import { notifyAdminsInApp } from "@/lib/notifications/in-app";
 import { recordAudit } from "@/modules/shared/audit.service";
 import { ServiceError } from "@/modules/shared/student.service";
 
@@ -184,6 +185,19 @@ export async function submitOrReviewMarks(
       { examId: input.examId, subjectId: input.subjectId, status: { $in: ["Draft", "Returned"] } },
       { $set: { status: "Submitted", locked: true } }
     );
+    if (res.modifiedCount === 0) {
+      const existingCount = await MarkModel.countDocuments({
+        examId: input.examId,
+        subjectId: input.subjectId,
+      });
+      if (existingCount === 0) {
+        throw new ServiceError(
+          "NO_MARKS_SAVED",
+          "No marks found to submit. Please enter marks first.",
+          400
+        );
+      }
+    }
     await recordAudit({
       actorId: actor.id,
       actorRole: actor.role,
@@ -193,6 +207,14 @@ export async function submitOrReviewMarks(
       details: { subjectId: input.subjectId, modified: res.modifiedCount },
       ip: actor.ip,
     });
+    if (res.modifiedCount > 0) {
+      await notifyAdminsInApp({
+        type: "general",
+        title: "Marks Pending Approval",
+        message: `${res.modifiedCount} mark record(s) submitted and awaiting Admin approval.`,
+        meta: { examId: input.examId, subjectId: input.subjectId, link: "/admin/approvals" },
+      });
+    }
     return { status: "Submitted", count: res.modifiedCount };
   }
 
@@ -205,6 +227,9 @@ export async function submitOrReviewMarks(
       { examId: input.examId, subjectId: input.subjectId, status: "Submitted" },
       { $set: { status: "Approved", locked: true, approvedBy: actor.id, approvedAt: new Date() } }
     );
+    if (res.modifiedCount === 0) {
+      throw new ServiceError("NO_SUBMITTED_MARKS", "No submitted marks available to approve.", 400);
+    }
     await recordAudit({
       actorId: actor.id,
       actorRole: actor.role,
@@ -217,9 +242,9 @@ export async function submitOrReviewMarks(
     return { status: "Approved", count: res.modifiedCount };
   }
 
-  // Return to teacher (unlocks marks)
+  // Return to teacher (unlocks Submitted or Approved marks, never Published)
   const res = await MarkModel.updateMany(
-    { examId: input.examId, subjectId: input.subjectId, status: "Submitted" },
+    { examId: input.examId, subjectId: input.subjectId, status: { $in: ["Submitted", "Approved"] } },
     {
       $set: {
         status: "Returned",
@@ -228,6 +253,21 @@ export async function submitOrReviewMarks(
       },
     }
   );
+  if (res.modifiedCount === 0) {
+    const publishedCount = await MarkModel.countDocuments({
+      examId: input.examId,
+      subjectId: input.subjectId,
+      status: "Published",
+    });
+    if (publishedCount > 0) {
+      throw new ServiceError(
+        "MARKS_PUBLISHED",
+        "Published marks cannot be returned. Reopen the exam from Exams page first.",
+        409
+      );
+    }
+    throw new ServiceError("NO_MARKS_TO_RETURN", "No submitted or approved marks available to return.", 400);
+  }
   await recordAudit({
     actorId: actor.id,
     actorRole: actor.role,

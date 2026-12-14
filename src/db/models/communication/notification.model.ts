@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface INotification extends Document {
   userId: mongoose.Types.ObjectId;
@@ -26,6 +27,8 @@ const NotificationSchema = new Schema<INotification>(
   },
   { timestamps: true }
 );
+
+NotificationSchema.plugin(auditFieldsPlugin);
 
 export const NotificationModel: Model<INotification> =
   mongoose.models.Notification ||

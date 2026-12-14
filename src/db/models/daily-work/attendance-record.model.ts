@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type AttendanceStatus = "Present" | "Absent" | "Late" | "Excused";
 
@@ -72,6 +73,8 @@ const AttendanceRecordSchema = new Schema<IAttendanceRecord>(
 );
 
 AttendanceRecordSchema.index({ sessionId: 1, studentId: 1 }, { unique: true });
+
+AttendanceRecordSchema.plugin(auditFieldsPlugin);
 
 export const AttendanceRecordModel: Model<IAttendanceRecord> =
   mongoose.models.AttendanceRecord ||

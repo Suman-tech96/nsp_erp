@@ -4,9 +4,11 @@ import { connectDB } from "@/db/connection";
 import { LeaveRequestModel } from "@/db/models/daily-work/leave-request.model";
 import { ParentModel } from "@/db/models/people/parent.model";
 import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
+import { StudentModel } from "@/db/models/people/student.model";
 import { ok, fail } from "@/lib/api/response";
 import { requireAuth, requirePermission } from "@/lib/rbac/guard";
 import { recordAudit } from "@/modules/shared/audit.service";
+import { notifyAdminsInApp } from "@/lib/notifications/in-app";
 
 const createSchema = z.object({
   studentId: z.string().min(1),
@@ -32,6 +34,10 @@ export async function GET(req: NextRequest) {
     const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
     if (!parent) return ok([]);
     filter.parentId = parent._id;
+  } else if (auth.user.role === "normal_student" || auth.user.role === "course_student") {
+    const student = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+    if (!student) return ok([]);
+    filter.studentId = student._id;
   }
 
   const items = await LeaveRequestModel.find(filter)
@@ -46,8 +52,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
   if (!auth.ok) return auth.response;
-  if (auth.user.role !== "parent" && auth.user.role !== "admin" && auth.user.role !== "super_admin") {
-    return fail("FORBIDDEN", "Only Parents or Admins can submit leave requests.", 403);
+  const isStudent = auth.user.role === "normal_student" || auth.user.role === "course_student";
+  if (auth.user.role !== "parent" && !isStudent && auth.user.role !== "admin" && auth.user.role !== "super_admin") {
+    return fail("FORBIDDEN", "Only Parents, Students, or Admins can submit leave requests.", 403);
   }
 
   const body = await req.json();
@@ -56,6 +63,7 @@ export async function POST(req: NextRequest) {
 
   await connectDB();
   let parentId: string | undefined;
+  let targetStudentId = parsed.data.studentId;
 
   if (auth.user.role === "parent") {
     const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
@@ -67,10 +75,14 @@ export async function POST(req: NextRequest) {
     }).lean();
     if (!link) return fail("FORBIDDEN", "Child is not verified under your account.", 403);
     parentId = parent._id.toString();
+  } else if (isStudent) {
+    const student = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+    if (!student) return fail("NOT_FOUND", "Student profile not found.", 404);
+    targetStudentId = student._id.toString();
   }
 
   const created = await LeaveRequestModel.create({
-    studentId: parsed.data.studentId,
+    studentId: targetStudentId,
     ...(parentId ? { parentId } : {}),
     requestedBy: auth.user.id,
     fromDate: new Date(parsed.data.fromDate),
@@ -86,6 +98,13 @@ export async function POST(req: NextRequest) {
     area: "academic_attendance",
     targetId: created._id.toString(),
     ip: req.headers.get("x-forwarded-for") ?? undefined,
+  });
+
+  await notifyAdminsInApp({
+    type: "general",
+    title: "Leave Request Pending Approval",
+    message: `New leave request (${new Date(parsed.data.fromDate).toLocaleDateString("en-GB")} – ${new Date(parsed.data.toDate).toLocaleDateString("en-GB")}) awaiting Admin review.`,
+    meta: { leaveId: created._id.toString(), link: "/admin/attendance" },
   });
 
   return ok(created, 201);

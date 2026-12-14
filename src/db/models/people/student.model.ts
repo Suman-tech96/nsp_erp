@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 import type { StudentType } from "@/types/auth";
 
 export type AdmissionStatus = "draft" | "pending" | "approved" | "rejected";
@@ -52,7 +53,7 @@ export interface IStudent extends Document {
 const StudentSchema = new Schema<IStudent>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", sparse: true, index: true },
-    studentIdCode: { type: String, trim: true, unique: true, sparse: true },
+    studentIdCode: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
     name: { type: String, required: true, trim: true, index: true },
     email: { type: String, required: true, trim: true, lowercase: true, unique: true },
     mobile: { type: String, trim: true },
@@ -114,6 +115,8 @@ const StudentSchema = new Schema<IStudent>(
 
 StudentSchema.index({ admissionStatus: 1, accountStatus: 1, createdAt: -1 });
 StudentSchema.index({ studentTypes: 1, admissionStatus: 1 });
+
+StudentSchema.plugin(auditFieldsPlugin);
 
 export const StudentModel: Model<IStudent> =
   mongoose.models.Student || mongoose.model<IStudent>("Student", StudentSchema);

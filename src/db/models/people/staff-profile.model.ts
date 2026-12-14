@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IStaffProfile extends Document {
   userId: mongoose.Types.ObjectId;
@@ -28,6 +29,8 @@ const StaffProfileSchema = new Schema<IStaffProfile>(
   },
   { timestamps: true }
 );
+
+StaffProfileSchema.plugin(auditFieldsPlugin);
 
 export const StaffProfileModel: Model<IStaffProfile> =
   mongoose.models.StaffProfile ||

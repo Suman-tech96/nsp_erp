@@ -1,4 +1,16 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
+
+export interface IFeePaymentProof {
+  screenshotUrl: string;
+  transactionId?: string;
+  submittedAmount?: number;
+  submittedAt: Date;
+  verificationStatus: "pending_verification" | "verified" | "rejected";
+  rejectionReason?: string;
+  verifiedBy?: mongoose.Types.ObjectId;
+  verifiedAt?: Date;
+}
 
 export interface IFee extends Document {
   studentId: mongoose.Types.ObjectId;
@@ -14,6 +26,7 @@ export interface IFee extends Document {
     dueDate: Date;
     paid: boolean;
   }>;
+  paymentProof?: IFeePaymentProof;
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -41,10 +54,29 @@ const FeeSchema = new Schema<IFee>(
         paid: { type: Boolean, default: false },
       },
     ],
+    paymentProof: {
+      screenshotUrl: { type: String, trim: true },
+      transactionId: { type: String, trim: true },
+      submittedAmount: { type: Number },
+      submittedAt: { type: Date },
+      verificationStatus: {
+        type: String,
+        enum: ["pending_verification", "verified", "rejected"],
+      },
+      rejectionReason: { type: String, trim: true },
+      verifiedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      verifiedAt: { type: Date },
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true }
 );
+
+FeeSchema.plugin(auditFieldsPlugin);
+
+if (mongoose.models.Fee && !mongoose.models.Fee.schema.path("paymentProof")) {
+  mongoose.deleteModel("Fee");
+}
 
 export const FeeModel: Model<IFee> =
   mongoose.models.Fee || mongoose.model<IFee>("Fee", FeeSchema);

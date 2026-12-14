@@ -84,7 +84,7 @@ export function ReportCardPreview({ result }: { result: ReportCardData }) {
           <span>Total: {result.totalObtained} / {result.totalMax}</span>
           <span>Percentage: {result.percentage}%</span>
           <span>Grade: {result.grade}</span>
-          <span>Published: {new Date(result.publishedAt).toLocaleDateString()}</span>
+          <span>Published: {new Date(result.publishedAt).toLocaleDateString("en-GB")}</span>
         </div>
       </CardContent>
     </Card>

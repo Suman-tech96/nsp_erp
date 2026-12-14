@@ -28,7 +28,7 @@ export async function dispatchAbsenceAlerts(targets: AbsentAlertTarget[]): Promi
       .lean();
     if (!student) continue;
 
-    const dateStr = item.date.toLocaleDateString();
+    const dateStr = item.date.toLocaleDateString("en-GB");
     const title = `Absence Alert: ${student.name}`;
     const message = `${student.name} was marked Absent for ${item.label} on ${dateStr}.`;
 

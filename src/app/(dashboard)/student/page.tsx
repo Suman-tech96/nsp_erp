@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { connectDB } from "@/db/connection";
 import { StudentModel } from "@/db/models/people/student.model";
+import { ParentModel } from "@/db/models/people/parent.model";
+import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { getSessionFromCookies } from "@/lib/auth/jwt";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -11,10 +13,23 @@ export const dynamic = "force-dynamic";
 export default async function StudentHomePage() {
   const user = await getSessionFromCookies();
   await connectDB();
-  const student = user ? await StudentModel.findOne({ userId: user.id }).lean() : null;
 
-  const hasNormal = user?.studentTypes.includes("normal") ? 1 : 0;
-  const hasCourse = user?.studentTypes.includes("course") ? 1 : 0;
+  let student = user ? await StudentModel.findOne({ userId: user.id }).lean() : null;
+  if (!student && user?.role === "parent") {
+    const parent = await ParentModel.findOne({ userId: user.id }).select("_id").lean();
+    if (parent) {
+      const link = await ParentStudentLinkModel.findOne({ parentId: parent._id, status: "verified" })
+        .select("studentId")
+        .lean();
+      if (link?.studentId) {
+        student = await StudentModel.findById(link.studentId).lean();
+      }
+    }
+  }
+
+  const activeTypes = student?.studentTypes?.length ? student.studentTypes : user?.studentTypes ?? [];
+  const hasNormal = activeTypes.includes("normal") ? 1 : 0;
+  const hasCourse = activeTypes.includes("course") ? 1 : 0;
   const hasEmergency = student?.emergencyContact?.phone ? 1 : 0;
   const hasConsent = student?.guardianConsent?.consented ? 1 : 0;
 
@@ -22,10 +37,10 @@ export default async function StudentHomePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Welcome, {user?.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Welcome, {student?.name || user?.name}</h1>
           <p className="text-sm text-muted-foreground">
             Student ID: <span className="font-mono">{student?.studentIdCode || "Pending"}</span> | Active types:{" "}
-            {user?.studentTypes.join(", ") || "None"}
+            {activeTypes.join(", ") || "None"}
           </p>
         </div>
         <Link href="/student/profile" className="text-sm font-medium text-primary hover:underline">
@@ -44,7 +59,7 @@ export default async function StudentHomePage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Programmes</CardDescription>
-            <CardTitle className="text-xl capitalize">{user?.studentTypes.join(" & ") || "None"}</CardTitle>
+            <CardTitle className="text-xl capitalize">{activeTypes.join(" & ") || "None"}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
             Use header switcher if dual-enrolled
@@ -93,8 +108,14 @@ export default async function StudentHomePage() {
             <Link href="/student/attendance" className="rounded-md border border-border p-3 hover:bg-muted">
               Attendance Summary
             </Link>
-            <Link href="/student/schedule" className="rounded-md border border-border p-3 hover:bg-muted">
-              Schedule &amp; Timetable
+            <Link href="/student/leave" className="rounded-md border border-border p-3 hover:bg-muted">
+              Leave Requests
+            </Link>
+            <Link href="/student/queries" className="rounded-md border border-border p-3 hover:bg-muted">
+              Teacher &amp; Admin Queries
+            </Link>
+            <Link href="/student/consent" className="rounded-md border border-border p-3 hover:bg-muted">
+              Guardian &amp; Consent
             </Link>
             <Link href="/student/notices" className="rounded-md border border-border p-3 hover:bg-muted">
               Institution Notices

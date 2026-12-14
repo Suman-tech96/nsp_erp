@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface ISubject extends Document {
   name: string;
@@ -24,6 +25,8 @@ const SubjectSchema = new Schema<ISubject>(
 );
 
 SubjectSchema.index({ courseId: 1, code: 1 }, { unique: true });
+
+SubjectSchema.plugin(auditFieldsPlugin);
 
 export const SubjectModel: Model<ISubject> =
   mongoose.models.Subject || mongoose.model<ISubject>("Subject", SubjectSchema);

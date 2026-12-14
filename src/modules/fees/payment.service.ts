@@ -42,6 +42,12 @@ export async function recordPayment(
 
   fee.paidAmount += input.amount;
   fee.status = fee.paidAmount >= fee.amount ? "paid" : "partial";
+  if (fee.status === "paid" && fee.paymentProof?.verificationStatus === "pending_verification") {
+    fee.paymentProof.verificationStatus = "verified";
+    fee.paymentProof.verifiedBy = actor.id as unknown as typeof fee.createdBy;
+    fee.paymentProof.verifiedAt = new Date();
+    fee.markModified("paymentProof");
+  }
   await fee.save();
 
   await recordAudit({

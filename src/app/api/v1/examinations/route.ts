@@ -42,19 +42,36 @@ export async function GET(req: NextRequest) {
   }
 
   let batchId = new URL(req.url).searchParams.get("batchId") ?? undefined;
-  if (isStudent) {
+  let batchIds: string[] | undefined;
+
+  if (isStudent || auth.user.role === "parent") {
     await connectDB();
-    const stu = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
-    if (!stu) return ok([]);
-    const enr = await CourseEnrollmentModel.findOne({ studentId: stu._id, status: "active" })
+    let studentId: unknown = null;
+    if (isStudent) {
+      const stu = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+      studentId = stu?._id ?? null;
+    } else {
+      const { ParentModel } = await import("@/db/models/people/parent.model");
+      const { ParentStudentLinkModel } = await import("@/db/models/people/parent-student-link.model");
+      const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+      if (parent) {
+        const link = await ParentStudentLinkModel.findOne({ parentId: parent._id, status: "verified" })
+          .select("studentId")
+          .lean();
+        studentId = link?.studentId ?? null;
+      }
+    }
+    if (!studentId) return ok([]);
+    const enrs = await CourseEnrollmentModel.find({ studentId, status: "active" })
       .select("batchId")
       .lean();
-    if (!enr) return ok([]);
-    batchId = enr.batchId.toString();
+    if (enrs.length === 0) return ok([]);
+    batchIds = enrs.map((e) => e.batchId.toString());
+    batchId = undefined;
   }
 
   const hideUnreleasedPapers = isStudent || auth.user.role === "parent";
-  return ok(await listExaminations({ batchId, hideUnreleasedPapers }));
+  return ok(await listExaminations({ batchId, batchIds, hideUnreleasedPapers }));
 }
 
 export async function POST(req: NextRequest) {
@@ -90,6 +107,7 @@ export async function PATCH(req: NextRequest) {
     {
       $set: {
         ...(body.title ? { title: body.title } : {}),
+        ...(body.category ? { category: body.category } : {}),
         ...(body.gradingScale ? { gradingScale: body.gradingScale } : {}),
       },
     },

@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IResultSubjectSnapshot {
   subjectId: mongoose.Types.ObjectId;
@@ -62,6 +63,8 @@ const ResultSchema = new Schema<IResult>(
 );
 
 ResultSchema.index({ examId: 1, studentId: 1, version: 1 }, { unique: true });
+
+ResultSchema.plugin(auditFieldsPlugin);
 
 export const ResultModel: Model<IResult> =
   mongoose.models.Result || mongoose.model<IResult>("Result", ResultSchema);

@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type ParentLinkStatus = "pending" | "verified" | "rejected";
 
@@ -48,6 +49,8 @@ const ParentStudentLinkSchema = new Schema<IParentStudentLink>(
 
 // Key check: unique parent-student link (Section 6)
 ParentStudentLinkSchema.index({ parentId: 1, studentId: 1 }, { unique: true });
+
+ParentStudentLinkSchema.plugin(auditFieldsPlugin);
 
 export const ParentStudentLinkModel: Model<IParentStudentLink> =
   mongoose.models.ParentStudentLink ||

@@ -108,7 +108,7 @@ export default function StudentProfilePage() {
         <CardContent className="space-y-2 text-sm">
           <p><span className="font-medium">Email:</span> {profile.email}</p>
           <p><span className="font-medium">Address:</span> {profile.address}</p>
-          <p><span className="font-medium">Birth Date:</span> {new Date(profile.birthDate).toLocaleDateString()}</p>
+          <p><span className="font-medium">Birth Date:</span> {new Date(profile.birthDate).toLocaleDateString("en-GB")}</p>
         </CardContent>
       </Card>
 

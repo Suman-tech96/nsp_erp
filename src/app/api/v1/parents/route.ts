@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/db/connection";
 import { ParentModel } from "@/db/models/people/parent.model";
+import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { StudentModel } from "@/db/models/people/student.model";
 import { UserModel } from "@/db/models/access/user.model";
 import { ok, fail } from "@/lib/api/response";
@@ -89,13 +90,36 @@ export async function PATCH(req: NextRequest) {
   if (!updated) return fail("NOT_FOUND", "Parent not found.", 404);
 
   if (parsed.data.name || email || password) {
+    const newHash = password ? await hashPassword(password) : undefined;
     await UserModel.findByIdAndUpdate(updated.userId, {
       $set: {
         ...(parsed.data.name ? { name: parsed.data.name } : {}),
         ...(email ? { email: email.trim().toLowerCase() } : {}),
-        ...(password ? { passwordHash: await hashPassword(password) } : {}),
+        ...(newHash ? { passwordHash: newHash } : {}),
       },
     });
+
+    if (newHash) {
+      const links = await ParentStudentLinkModel.find({ parentId: id })
+        .populate("studentId", "userId email")
+        .lean();
+      const studentUserIds = links
+        .map((l) => (l.studentId as unknown as { userId?: unknown })?.userId)
+        .filter(Boolean);
+      if (studentUserIds.length > 0) {
+        await UserModel.updateMany(
+          { _id: { $in: studentUserIds } },
+          { $set: { passwordHash: newHash } }
+        );
+      }
+      const targetEmail = (email || existingParent.email || "").trim().toLowerCase();
+      if (targetEmail) {
+        await UserModel.updateMany(
+          { email: targetEmail, role: { $in: ["normal_student", "course_student", "parent"] } },
+          { $set: { passwordHash: newHash } }
+        );
+      }
+    }
   }
 
   // Keep linked Student records' parent fields in sync

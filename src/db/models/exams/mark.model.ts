@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type MarkStatus = "Draft" | "Submitted" | "Returned" | "Approved" | "Published";
 
@@ -46,6 +47,8 @@ const MarkSchema = new Schema<IMark>(
 
 // Key check (Section 6): unique marks per student, exam, and subject
 MarkSchema.index({ examId: 1, subjectId: 1, studentId: 1 }, { unique: true });
+
+MarkSchema.plugin(auditFieldsPlugin);
 
 export const MarkModel: Model<IMark> =
   mongoose.models.Mark || mongoose.model<IMark>("Mark", MarkSchema);

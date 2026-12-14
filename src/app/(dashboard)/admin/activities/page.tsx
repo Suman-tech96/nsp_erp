@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { filterStaffByTerms } from "@/lib/utils/filter-helpers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ interface StaffItem {
   _id: string;
   name: string;
   employeeCode: string;
+  specialisations?: string[];
   status: string;
 }
 
@@ -100,6 +102,25 @@ export default function AdminActivitiesPage() {
   const [assignStaffId, setAssignStaffId] = useState("");
   const [assignActivityId, setAssignActivityId] = useState("");
   const [assignStartDate, setAssignStartDate] = useState(new Date().toISOString().slice(0, 10));
+
+  const normalStudents = useMemo(
+    () => students.filter((s) => s.studentTypes.includes("normal")),
+    [students]
+  );
+
+  const selectedAssignActivity = useMemo(
+    () => activities.find((a) => a._id === assignActivityId) || null,
+    [activities, assignActivityId]
+  );
+
+  const filteredInstructors = useMemo(
+    () =>
+      filterStaffByTerms(staff, [
+        selectedAssignActivity?.name,
+        selectedAssignActivity?.category,
+      ]),
+    [staff, selectedAssignActivity]
+  );
 
   async function loadAll() {
     const [aRes, sRes, stuRes, schRes, alRes, asRes] = await Promise.all([
@@ -452,8 +473,8 @@ export default function AdminActivitiesPage() {
                   required
                   className="h-10 rounded-md border border-border bg-white px-3 text-sm"
                 >
-                  <option value="">Select Approved Student *</option>
-                  {students.map((s) => (
+                  <option value="">Select Approved Normal Student *</option>
+                  {normalStudents.map((s) => (
                     <option key={s._id} value={s._id}>
                       {s.name} ({s.studentIdCode}) [{s.studentTypes.join(",")}]
                     </option>
@@ -488,7 +509,7 @@ export default function AdminActivitiesPage() {
                       <div>
                         <p className="font-medium">{al.studentId?.name} ({al.studentId?.studentIdCode}) → {al.activityId?.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          Start: {new Date(al.startDate).toLocaleDateString()} {al.endDate ? `| End: ${new Date(al.endDate).toLocaleDateString()}` : ""}
+                          Start: {new Date(al.startDate).toLocaleDateString("en-GB")} {al.endDate ? `| End: ${new Date(al.endDate).toLocaleDateString("en-GB")}` : ""}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -516,22 +537,27 @@ export default function AdminActivitiesPage() {
             <CardContent>
               <form onSubmit={handleAssignInstructor} className="grid gap-3 sm:grid-cols-4">
                 <select
+                  value={assignActivityId}
+                  onChange={(e) => {
+                    setAssignActivityId(e.target.value);
+                    setAssignStaffId("");
+                  }}
+                  required
+                  className="h-10 rounded-md border border-border bg-white px-3 text-sm"
+                >
+                  <option value="">Select Activity *</option>
+                  {activities.map((a) => <option key={a._id} value={a._id}>{a.name} ({a.category})</option>)}
+                </select>
+                <select
                   value={assignStaffId}
                   onChange={(e) => setAssignStaffId(e.target.value)}
                   required
                   className="h-10 rounded-md border border-border bg-white px-3 text-sm"
                 >
-                  <option value="">Select Instructor *</option>
-                  {staff.map((s) => <option key={s._id} value={s._id}>{s.name} ({s.employeeCode})</option>)}
-                </select>
-                <select
-                  value={assignActivityId}
-                  onChange={(e) => setAssignActivityId(e.target.value)}
-                  required
-                  className="h-10 rounded-md border border-border bg-white px-3 text-sm"
-                >
-                  <option value="">Select Activity *</option>
-                  {activities.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+                  <option value="">
+                    {filteredInstructors.filteredByMatch ? "Select Matching Instructor *" : "Select Instructor *"}
+                  </option>
+                  {filteredInstructors.items.map((s) => <option key={s._id} value={s._id}>{s.name} ({s.employeeCode})</option>)}
                 </select>
                 <Input type="date" value={assignStartDate} onChange={(e) => setAssignStartDate(e.target.value)} required />
                 <Button type="submit">Assign Instructor</Button>
@@ -548,7 +574,7 @@ export default function AdminActivitiesPage() {
                     <div key={asg._id} className="flex flex-wrap items-center justify-between rounded border border-border p-3 text-sm">
                       <div>
                         <p className="font-medium">{asg.staffId?.name} ({asg.staffId?.employeeCode}) → {asg.activityId?.name || "Academic"}</p>
-                        <p className="text-xs text-muted-foreground">Since {new Date(asg.startDate).toLocaleDateString()}</p>
+                        <p className="text-xs text-muted-foreground">Since {new Date(asg.startDate).toLocaleDateString("en-GB")}</p>
                       </div>
                       <StatusBadge status={asg.status} />
                     </div>

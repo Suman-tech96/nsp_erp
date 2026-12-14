@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { connectDB } from "@/db/connection";
 import { StudentModel } from "@/db/models/people/student.model";
+import { ParentModel } from "@/db/models/people/parent.model";
+import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { ok, fail } from "@/lib/api/response";
 import { requirePermission } from "@/lib/rbac/guard";
 import { hasStudentType } from "@/lib/rbac/permissions";
@@ -18,27 +20,59 @@ export async function GET(
   const auth = await requirePermission(req, "results_report_cards", "R");
   if (!auth.ok) return auth.response;
 
-  const isStudent =
-    auth.user.role === "normal_student" || auth.user.role === "course_student";
-  if (isStudent && !hasStudentType(auth.user.studentTypes, "course")) {
-    return fail("WRONG_STUDENT_TYPE", "Results are only available to Course students.", 403);
-  }
+  try {
+    const isStudent =
+      auth.user.role === "normal_student" || auth.user.role === "course_student";
+    const isParent = auth.user.role === "parent";
 
-  const { id } = await context.params;
-  let studentId = new URL(req.url).searchParams.get("studentId") ?? undefined;
-  if (isStudent) {
-    await connectDB();
-    const stu = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
-    if (!stu) return ok([]);
-    studentId = stu._id.toString();
-  }
+    const { id } = await context.params;
+    let studentId = new URL(req.url).searchParams.get("studentId") ?? undefined;
 
-  return ok(
-    await listPublishedResults({
-      examId: id === "all" ? undefined : id,
-      studentId,
-    })
-  );
+    if (isStudent || isParent) {
+      await connectDB();
+      let stu = await StudentModel.findOne({ userId: auth.user.id })
+        .select("_id studentTypes")
+        .lean();
+
+      if (!stu && isParent) {
+        const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
+        if (parent) {
+          const link = await ParentStudentLinkModel.findOne({
+            parentId: parent._id,
+            status: "verified",
+          })
+            .select("studentId")
+            .lean();
+          if (link?.studentId) {
+            stu = await StudentModel.findById(link.studentId)
+              .select("_id studentTypes")
+              .lean();
+          }
+        }
+      }
+
+      if (!stu) return ok([]);
+
+      const effectiveTypes = stu.studentTypes?.length
+        ? stu.studentTypes
+        : auth.user.studentTypes;
+      if (isStudent && !hasStudentType(effectiveTypes, "course")) {
+        return fail("WRONG_STUDENT_TYPE", "Results are only available to Course students.", 403);
+      }
+
+      studentId = stu._id.toString();
+    }
+
+    return ok(
+      await listPublishedResults({
+        examId: id === "all" ? undefined : id,
+        studentId,
+      })
+    );
+  } catch (err) {
+    if (err instanceof ServiceError) return fail(err.code, err.message, err.status);
+    return fail("INTERNAL_ERROR", "Failed to load published results.", 500);
+  }
 }
 
 export async function POST(

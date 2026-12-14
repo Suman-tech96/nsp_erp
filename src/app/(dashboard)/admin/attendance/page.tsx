@@ -148,7 +148,7 @@ export default function AdminAttendancePage() {
             <CardContent className="space-y-2">
               {holidays.length === 0 ? <EmptyState title="No holidays configured" /> : holidays.map((h) => (
                 <div key={h._id} className="flex items-center justify-between rounded border p-2.5 text-sm">
-                  <span><span className="font-medium">{h.title}</span> — {new Date(h.date).toLocaleDateString()}</span>
+                  <span><span className="font-medium">{h.title}</span> — {new Date(h.date).toLocaleDateString("en-GB")}</span>
                   <Button size="sm" variant="destructive" onClick={() => fetch(`/api/v1/holidays?id=${h._id}`, { method: "DELETE" }).then(loadAll)}>Delete</Button>
                 </div>
               ))}
@@ -167,7 +167,7 @@ export default function AdminAttendancePage() {
             {pendingEdits.length === 0 ? <EmptyState title="No pending attendance edits" /> : pendingEdits.map((p) => (
               <div key={p._id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm">
                 <div>
-                  <p className="font-medium">{p.studentId?.name} ({p.studentId?.studentIdCode}) — {new Date(p.date).toLocaleDateString()}</p>
+                  <p className="font-medium">{p.studentId?.name} ({p.studentId?.studentIdCode}) — {new Date(p.date).toLocaleDateString("en-GB")}</p>
                   <p className="text-xs text-muted-foreground">
                     Old: <strong>{p.status}</strong> → Requested: <strong>{p.pendingEdit?.requestedStatus}</strong> | Reason: {p.pendingEdit?.reason}
                   </p>
@@ -191,7 +191,7 @@ export default function AdminAttendancePage() {
                 <div>
                   <p className="font-medium">{l.studentId?.name} ({l.studentId?.studentIdCode})</p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(l.fromDate).toLocaleDateString()} – {new Date(l.toDate).toLocaleDateString()} | {l.reason}
+                    {new Date(l.fromDate).toLocaleDateString("en-GB")} – {new Date(l.toDate).toLocaleDateString("en-GB")} | {l.reason}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

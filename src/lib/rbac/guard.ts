@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth/jwt";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { fail } from "@/lib/api/response";
+import { setCurrentActor } from "@/db/plugins/audit-fields.plugin";
 import type { SessionUser } from "@/types/auth";
 import type { PermissionAction, PermissionArea } from "@/types/permissions";
 
@@ -74,6 +75,8 @@ export async function requireAuth(req: NextRequest): Promise<AuthResult> {
       // Ignore if cookies cannot be mutated in this context
     }
   }
+
+  setCurrentActor({ userId: sessionUser.id, userName: sessionUser.name });
 
   return {
     ok: true,

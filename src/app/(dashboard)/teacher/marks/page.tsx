@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MarksEntryTable, type MarksEntryRow } from "@/components/academic/marks-entry-table";
+import { trackBlockingLoad } from "@/lib/utils/loading-tracker";
 
 interface ExamItem {
   _id: string;
@@ -27,11 +28,13 @@ export default function TeacherMarksPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/v1/examinations")
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.success) setExams(res.data);
-      });
+    void trackBlockingLoad(() =>
+      fetch("/api/v1/examinations", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.success) setExams(res.data);
+        })
+    );
   }, []);
 
   const selectedExam = exams.find((e) => e._id === examId);
@@ -43,8 +46,8 @@ export default function TeacherMarksPage() {
       return;
     }
     const [enRes, mRes] = await Promise.all([
-      fetch(`/api/v1/course-enrollments?batchId=${selectedExam.batchId._id}&status=active`).then((r) => r.json()),
-      fetch(`/api/v1/examinations/${examId}/marks?subjectId=${subjectId}`).then((r) => r.json()),
+      fetch(`/api/v1/course-enrollments?batchId=${selectedExam.batchId._id}&status=active`, { cache: "no-store" }).then((r) => r.json()),
+      fetch(`/api/v1/examinations/${examId}/marks?subjectId=${subjectId}`, { cache: "no-store" }).then((r) => r.json()),
     ]);
 
     if (enRes.success) {
@@ -107,11 +110,30 @@ export default function TeacherMarksPage() {
     }
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(
+    entries: Array<{ studentId: string; rollNumber: string; score: number; absent: boolean }>
+  ) {
     setError(null);
     setNotice(null);
     setSaving(true);
     try {
+      const unlockedEntries = entries.filter((e) => {
+        const row = rows.find((r) => r.studentId === e.studentId);
+        return !row?.locked;
+      });
+      if (unlockedEntries.length > 0) {
+        const saveRes = await fetch(`/api/v1/examinations/${examId}/marks`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subjectId, entries: unlockedEntries }),
+        });
+        const saveData = await saveRes.json();
+        if (!saveData.success) {
+          setError(saveData.error?.message || "Failed to save marks before submitting.");
+          return;
+        }
+      }
+
       const res = await fetch(`/api/v1/examinations/${examId}/marks`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

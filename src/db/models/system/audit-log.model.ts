@@ -2,6 +2,7 @@ import mongoose, { Schema, type Document, type Model } from "mongoose";
 
 export interface IAuditLog extends Document {
   actorId?: string;
+  actorName?: string;
   actorRole?: string;
   action: string;
   area: string;
@@ -20,6 +21,7 @@ export interface IAuditLog extends Document {
 const AuditLogSchema = new Schema<IAuditLog>(
   {
     actorId: { type: String, index: true },
+    actorName: { type: String, trim: true },
     actorRole: { type: String, index: true },
     action: { type: String, required: true, index: true },
     area: { type: String, required: true, index: true },

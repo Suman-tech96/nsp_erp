@@ -47,12 +47,15 @@ const ROUTE_PREFETCH_API: Record<string, string[]> = {
   "/admin/fees": ["/api/v1/fees"],
   "/admin/reports": ["/api/v1/reports?type=combined&format=json"],
   "/teacher/attendance": ["/api/v1/activities", "/api/v1/batches"],
+  "/teacher/exams": ["/api/v1/examinations"],
   "/teacher/marks": ["/api/v1/examinations"],
   "/teacher/uploads": ["/api/v1/documents"],
   "/teacher/notices": ["/api/v1/notices"],
   "/teacher/queries": ["/api/v1/queries"],
   "/student/notices": ["/api/v1/notices"],
   "/student/notifications": ["/api/v1/notifications"],
+  "/student/leave": ["/api/v1/leave-requests"],
+  "/student/queries": ["/api/v1/queries"],
   "/notifications": ["/api/v1/notifications"],
   "/student/study-materials": ["/api/v1/documents"],
   "/student/exams": ["/api/v1/examinations"],
@@ -81,6 +84,9 @@ export function getMenuForRole(
       { label: "Schedule", href: "/student/schedule", icon: Calendar },
       { label: "Participation History", href: "/student/remarks", icon: Award },
       { label: "Notices", href: "/student/notices", icon: Megaphone },
+      { label: "Leave Requests", href: "/student/leave", icon: Calendar },
+      { label: "Queries", href: "/student/queries", icon: MessageSquare },
+      { label: "Guardian & Consent", href: "/student/consent", icon: UserCheck },
       { label: "Certificates", href: "/student/certificates", icon: FileText },
       { label: "Profile", href: "/student/profile", icon: User },
       { label: "Notifications", href: "/student/notifications", icon: Bell },
@@ -88,7 +94,7 @@ export function getMenuForRole(
     ];
   }
 
-  if (role === "course_student") {
+  if (role === "course_student" || role === "parent") {
     return [
       { label: "Home", href: "/student", icon: Home },
       { label: "My Course & Batch", href: "/student/course", icon: GraduationCap },
@@ -99,21 +105,14 @@ export function getMenuForRole(
       { label: "Study Materials", href: "/student/study-materials", icon: BookOpen },
       { label: "Results", href: "/student/results", icon: FileSpreadsheet },
       { label: "Notices", href: "/student/notices", icon: Megaphone },
+      { label: "Leave Requests", href: "/student/leave", icon: Calendar },
+      { label: "Queries", href: "/student/queries", icon: MessageSquare },
+      { label: "Guardian & Consent", href: "/student/consent", icon: UserCheck },
       { label: "Certificates", href: "/student/certificates", icon: FileText },
       { label: "Fees", href: "/student/fees", icon: CreditCard },
       { label: "Profile", href: "/student/profile", icon: User },
       { label: "Notifications", href: "/student/notifications", icon: Bell },
       { label: "Support", href: "/student/support", icon: HelpCircle },
-    ];
-  }
-
-  if (role === "parent") {
-    return [
-      { label: "Children", href: "/parent", icon: Users },
-      { label: "Leave Requests", href: "/parent/leave", icon: Calendar },
-      { label: "Queries", href: "/parent/queries", icon: MessageSquare },
-      { label: "Consent", href: "/parent/consent", icon: UserCheck },
-      { label: "Notifications", href: "/notifications", icon: Bell },
     ];
   }
 
@@ -123,6 +122,7 @@ export function getMenuForRole(
       { label: "My Groups", href: "/teacher/groups", icon: Layers },
       { label: "Attendance", href: "/teacher/attendance", icon: ClipboardCheck },
       { label: "Remarks", href: "/teacher/remarks", icon: Award },
+      { label: "Exams", href: "/teacher/exams", icon: CheckSquare },
       { label: "Marks", href: "/teacher/marks", icon: FileSpreadsheet },
       { label: "Uploads", href: "/teacher/uploads", icon: FolderOpen },
       { label: "Notices", href: "/teacher/notices", icon: Megaphone },
@@ -178,6 +178,11 @@ export function getMenuForRole(
     { label: "Academics", href: "/admin/academics", icon: BookOpen },
     { label: "Attendance", href: "/admin/attendance", icon: ClipboardCheck },
     { label: "Exams", href: "/admin/exams", icon: CheckSquare },
+    { label: "Approvals", href: "/admin/approvals", icon: ShieldAlert },
+    { label: "Notices", href: "/admin/notices", icon: Megaphone },
+    { label: "Documents", href: "/admin/documents", icon: FolderOpen },
+    { label: "Reports", href: "/admin/reports", icon: BarChart3 },
+    { label: "Fees", href: "/admin/fees", icon: CreditCard },
     { label: "Settings", href: "/admin/settings", icon: Settings },
   ];
 }

@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface ITeacherAssignment extends Document {
   staffId: mongoose.Types.ObjectId;
@@ -32,6 +33,8 @@ const TeacherAssignmentSchema = new Schema<ITeacherAssignment>(
   },
   { timestamps: true }
 );
+
+TeacherAssignmentSchema.plugin(auditFieldsPlugin);
 
 export const TeacherAssignmentModel: Model<ITeacherAssignment> =
   mongoose.models.TeacherAssignment ||

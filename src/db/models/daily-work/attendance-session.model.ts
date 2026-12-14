@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IAttendanceSession extends Document {
   mode: "activity" | "academic";
@@ -38,6 +39,8 @@ AttendanceSessionSchema.index(
   { mode: 1, batchId: 1, subjectId: 1, date: 1 },
   { unique: true, partialFilterExpression: { mode: "academic" } }
 );
+
+AttendanceSessionSchema.plugin(auditFieldsPlugin);
 
 export const AttendanceSessionModel: Model<IAttendanceSession> =
   mongoose.models.AttendanceSession ||

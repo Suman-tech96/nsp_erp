@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export type ActivityCategory =
   | "Yoga"
@@ -36,6 +37,8 @@ const ActivitySchema = new Schema<IActivity>(
   },
   { timestamps: true }
 );
+
+ActivitySchema.plugin(auditFieldsPlugin);
 
 export const ActivityModel: Model<IActivity> =
   mongoose.models.Activity || mongoose.model<IActivity>("Activity", ActivitySchema);

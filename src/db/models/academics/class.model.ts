@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 
 export interface IClassSection extends Document {
   name: string; // e.g., "Class 10"
@@ -18,6 +19,8 @@ const ClassSectionSchema = new Schema<IClassSection>(
   },
   { timestamps: true }
 );
+
+ClassSectionSchema.plugin(auditFieldsPlugin);
 
 export const ClassSectionModel: Model<IClassSection> =
   mongoose.models.ClassSection ||

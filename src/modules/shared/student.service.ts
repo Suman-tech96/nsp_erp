@@ -5,7 +5,7 @@ import { StudentModel } from "@/db/models/people/student.model";
 import { OTP_MAX_ATTEMPTS, verifyOtpHash } from "@/lib/auth/otp";
 import { hashPassword } from "@/lib/auth/password";
 import { sendEmailAsync } from "@/lib/notifications/email";
-import { notifyStudentAndParentsInApp } from "@/lib/notifications/in-app";
+import { notifyAdminsInApp, notifyStudentAndParentsInApp } from "@/lib/notifications/in-app";
 import { ParentModel } from "@/db/models/people/parent.model";
 import { ParentStudentLinkModel } from "@/db/models/people/parent-student-link.model";
 import { parseSpreadsheetBuffer } from "@/lib/utils/csv-excel";
@@ -40,18 +40,26 @@ export function calculateIsMinor(birthDate: Date): boolean {
 
 async function generateNextStudentId(): Promise<string> {
   const year = new Date().getFullYear();
-  const prefix = `STU-${year}-`;
-  const last = await StudentModel.findOne({
-    studentIdCode: { $regex: `^${prefix}` },
-  })
-    .sort({ studentIdCode: -1 })
-    .select("studentIdCode")
-    .lean();
+  const prefix = `stu-${year}-`;
+  const [lastStudent, lastUser] = await Promise.all([
+    StudentModel.findOne({ studentIdCode: { $regex: `^${prefix}`, $options: "i" } })
+      .sort({ studentIdCode: -1 })
+      .select("studentIdCode")
+      .lean(),
+    UserModel.findOne({ studentIdCode: { $regex: `^${prefix}`, $options: "i" } })
+      .sort({ studentIdCode: -1 })
+      .select("studentIdCode")
+      .lean(),
+  ]);
 
-  const lastNum = last?.studentIdCode
-    ? Number(last.studentIdCode.replace(prefix, "")) || 0
+  const numFromStudent = lastStudent?.studentIdCode
+    ? Number(lastStudent.studentIdCode.toLowerCase().replace(prefix, "")) || 0
     : 0;
-  return `${prefix}${String(lastNum + 1).padStart(4, "0")}`;
+  const numFromUser = lastUser?.studentIdCode
+    ? Number(lastUser.studentIdCode.toLowerCase().replace(prefix, "")) || 0
+    : 0;
+  const nextNum = Math.max(numFromStudent, numFromUser) + 1;
+  return `${prefix}${String(nextNum).padStart(4, "0")}`;
 }
 
 export async function registerStudent(
@@ -61,6 +69,22 @@ export async function registerStudent(
 ) {
   await connectDB();
   const cleanEmail = input.email.trim().toLowerCase();
+
+  const existing = await StudentModel.findOne({ email: cleanEmail });
+  if (existing) {
+    throw new ServiceError("DUPLICATE_STUDENT", "A student with this email already exists.", 409);
+  }
+
+  const birthDate = new Date(input.birthDate);
+  const isMinor = calculateIsMinor(birthDate);
+
+  if (isMinor && input.admissionStatus !== "draft" && !input.guardianConsent?.consented) {
+    throw new ServiceError(
+      "CONSENT_REQUIRED",
+      "Guardian consent is required before registering a student under 18 (DPDP compliance).",
+      400
+    );
+  }
 
   if (requireOtp) {
     if (!input.otpCode) {
@@ -87,14 +111,6 @@ export async function registerStudent(
     otpDoc.consumedAt = new Date();
     await otpDoc.save();
   }
-
-  const existing = await StudentModel.findOne({ email: cleanEmail });
-  if (existing) {
-    throw new ServiceError("DUPLICATE_STUDENT", "A student with this email already exists.", 409);
-  }
-
-  const birthDate = new Date(input.birthDate);
-  const isMinor = calculateIsMinor(birthDate);
 
   const student = await StudentModel.create({
     name: input.name.trim(),
@@ -135,6 +151,41 @@ export async function registerStudent(
     targetId: student._id.toString(),
     details: { email: cleanEmail, preferredTypes: input.preferredTypes, isMinor },
     ip: actor?.ip,
+  });
+
+  if (input.admissionStatus !== "draft") {
+    try {
+      const approved = await approveOrRejectStudent(
+        student._id.toString(),
+        {
+          decision: "approve",
+          studentTypes: input.preferredTypes,
+          ...(input.initialPassword ? { initialPassword: input.initialPassword } : {}),
+        },
+        {
+          id: actor?.id || student._id.toString(),
+          role: actor?.role || "system",
+          ip: actor?.ip,
+        }
+      );
+      await notifyAdminsInApp({
+        type: "general",
+        title: "New Student Registered",
+        message: `Student ${student.name} (${approved.studentIdCode || cleanEmail}) registered under ${input.preferredTypes.join(", ")}.`,
+        meta: { studentId: student._id.toString(), link: "/admin/students" },
+      });
+      return approved;
+    } catch (err) {
+      await StudentModel.findByIdAndDelete(student._id).catch(() => {});
+      throw err;
+    }
+  }
+
+  await notifyAdminsInApp({
+    type: "general",
+    title: "Student Admission Pending",
+    message: `New student registration (${student.name}) is saved as draft and awaits Admin review.`,
+    meta: { studentId: student._id.toString(), link: "/admin/students" },
   });
 
   return student;
@@ -229,17 +280,33 @@ export async function approveOrRejectStudent(
   const rawPassword = input.initialPassword || process.env.SEED_DEFAULT_PASSWORD || "Password@123";
   const userRole = finalTypes.includes("course") ? "course_student" : "normal_student";
 
+  let passwordHash = await hashPassword(rawPassword);
+  if (!input.initialPassword && student.parentEmail && student.parentEmail === student.email) {
+    const existingParentUser = await UserModel.findOne({
+      email: student.parentEmail,
+      role: "parent",
+    })
+      .select("+passwordHash")
+      .lean();
+    if (existingParentUser?.passwordHash) {
+      passwordHash = existingParentUser.passwordHash;
+    }
+  }
+
   const user = await UserModel.findOneAndUpdate(
     { email: student.email, role: userRole },
     {
+      $set: {
+        studentIdCode,
+        studentTypes: finalTypes,
+        ...(input.initialPassword ? { passwordHash } : {}),
+      },
       $setOnInsert: {
         name: student.name,
         role: userRole,
-        studentTypes: finalTypes,
         email: student.email,
         ...(student.mobile ? { mobile: student.mobile } : {}),
-        studentIdCode,
-        passwordHash: await hashPassword(rawPassword),
+        passwordHash,
         status: "active",
         sessionVersion: 1,
       },
@@ -260,12 +327,15 @@ export async function approveOrRejectStudent(
     const parentUser = await UserModel.findOneAndUpdate(
       { email: student.parentEmail, role: "parent" },
       {
+        ...(input.initialPassword && student.parentEmail === student.email
+          ? { $set: { passwordHash } }
+          : {}),
         $setOnInsert: {
           name: student.parentName || `Parent of ${student.name}`,
           role: "parent",
           email: student.parentEmail,
           ...(student.parentMobile ? { mobile: student.parentMobile } : {}),
-          passwordHash: await hashPassword(rawPassword),
+          passwordHash,
           studentTypes: [],
           status: "active",
           sessionVersion: 1,

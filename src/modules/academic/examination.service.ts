@@ -1,5 +1,9 @@
 import { connectDB } from "@/db/connection";
 import { ExaminationModel, type IGradeRule } from "@/db/models/exams/examination.model";
+import { AcademicSessionModel } from "@/db/models/academics/academic-session.model";
+import { CourseModel } from "@/db/models/academics/course.model";
+import { BatchModel } from "@/db/models/academics/batch.model";
+import { SubjectModel } from "@/db/models/academics/subject.model";
 import { CourseEnrollmentModel } from "@/db/models/academics/course-enrollment.model";
 import { notifyStudentAndParentsInApp } from "@/lib/notifications/in-app";
 import { recordAudit } from "@/modules/shared/audit.service";
@@ -9,11 +13,17 @@ const ALLOWED_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png"];
 
 export async function listExaminations(params?: {
   batchId?: string;
+  batchIds?: string[];
   hideUnreleasedPapers?: boolean;
 }) {
   await connectDB();
+  void AcademicSessionModel;
+  void CourseModel;
+  void BatchModel;
+  void SubjectModel;
   const filter: Record<string, unknown> = {};
-  if (params?.batchId) filter.batchId = params.batchId;
+  if (params?.batchIds?.length) filter.batchId = { $in: params.batchIds };
+  else if (params?.batchId) filter.batchId = params.batchId;
 
   const exams = await ExaminationModel.find(filter)
     .populate("sessionId", "name")

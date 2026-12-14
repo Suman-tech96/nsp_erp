@@ -84,3 +84,32 @@ export async function POST(
     return fail("INTERNAL_ERROR", "Failed to upload question paper.", 500);
   }
 }
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requirePermission(req, "documents", "U");
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  const body = await req.json();
+  if (!body?.subjectId) return fail("VALIDATION_ERROR", "subjectId is required.", 400);
+
+  await connectDB();
+  const exam = await ExaminationModel.findById(id);
+  if (!exam) return fail("NOT_FOUND", "Examination not found.", 404);
+
+  const sub = exam.subjects.find((s) => s.subjectId.toString() === body.subjectId);
+  if (!sub || !sub.questionPaper) {
+    return fail("NOT_FOUND", "Question paper not found for this subject.", 404);
+  }
+
+  if (body.title) sub.questionPaper.title = String(body.title).trim();
+  if (body.releaseAt) sub.questionPaper.releaseAt = new Date(body.releaseAt);
+  if (body.fileUrl) sub.questionPaper.fileUrl = String(body.fileUrl).trim();
+  if (body.fileName) sub.questionPaper.fileName = String(body.fileName).trim();
+
+  await exam.save();
+  return ok(exam);
+}

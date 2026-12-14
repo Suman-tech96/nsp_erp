@@ -121,7 +121,7 @@ export async function allocateStudentToActivity(
     studentId: student._id.toString(),
     type: "general",
     title: `Activity Allocated: ${activity.name}`,
-    message: `Hello ${student.name}, you have been allocated to ${activity.name} (${activity.category}) starting ${new Date(input.startDate).toLocaleDateString()}.`,
+    message: `Hello ${student.name}, you have been allocated to ${activity.name} (${activity.category}) starting ${new Date(input.startDate).toLocaleDateString("en-GB")}.`,
     includeParents: true,
     meta: { activityId: activity._id.toString() },
   });

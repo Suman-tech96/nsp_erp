@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/db/connection";
 import { HolidayModel } from "@/db/models/system/holiday.model";
+import { NoticeModel } from "@/db/models/communication/notice.model";
+import { NotificationModel } from "@/db/models/communication/notification.model";
+import { UserModel } from "@/db/models/access/user.model";
 import { ok, fail } from "@/lib/api/response";
 import { requireAuth, requirePermission } from "@/lib/rbac/guard";
 import { normalizeUtcDate } from "@/modules/activity/activity-attendance.service";
@@ -40,6 +43,39 @@ export async function POST(req: NextRequest) {
     description: parsed.data.description?.trim() || undefined,
     createdBy: auth.user.id,
   });
+
+  const dateLabel = normDate.toLocaleDateString("en-GB");
+  const noticeBody = created.description
+    ? `${created.description} (Date: ${dateLabel})`
+    : `Institution holiday declared on ${dateLabel}.`;
+
+  const notice = await NoticeModel.create({
+    title: `Holiday: ${created.title} (${dateLabel})`,
+    body: noticeBody,
+    category: "Holiday",
+    audience: "everyone",
+    status: "Active",
+    createdBy: auth.user.id,
+    approvedBy: auth.user.id,
+  });
+
+  const activeUsers = await UserModel.find({ status: "active" }).select("_id").lean();
+  if (activeUsers.length > 0) {
+    await NotificationModel.insertMany(
+      activeUsers.map((u) => ({
+        userId: u._id,
+        type: "notice",
+        title: `Holiday Notice: ${created.title}`,
+        message: noticeBody,
+        meta: {
+          holidayId: created._id.toString(),
+          noticeId: notice._id.toString(),
+          date: normDate.toISOString(),
+        },
+      }))
+    );
+  }
+
   return ok(created, 201);
 }
 

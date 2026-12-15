@@ -6,7 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginationControls } from "@/components/shared/pagination-controls";
 import { invalidateApiCache, useCachedFetch } from "@/hooks/use-cached-fetch";
+import { usePagination } from "@/hooks/use-pagination";
 import { useAuth } from "@/hooks/use-auth";
 
 interface ChildOption {
@@ -18,6 +20,7 @@ interface LeaveItem {
   toDate: string;
   reason: string;
   status: string;
+  reviewNote?: string;
   studentId?: { name: string; studentIdCode: string };
 }
 
@@ -31,7 +34,18 @@ export default function StudentLeavePage() {
   const { data: myStudent } = useCachedFetch<{ _id: string; name: string; studentIdCode?: string }>(
     !isParent ? "/api/v1/students/me" : null
   );
-  const { data: leaves = [], reload } = useCachedFetch<LeaveItem[]>("/api/v1/leave-requests");
+  const { data: leaves = [], reload } = useCachedFetch<LeaveItem[]>("/api/v1/leave-requests", {
+    staleTimeMs: 0,
+  });
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: pagedLeaves,
+  } = usePagination(leaves, 10);
 
   const children = useMemo(() => childrenData?.verified ?? [], [childrenData]);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -113,22 +127,37 @@ export default function StudentLeavePage() {
       <Card>
         <CardHeader><CardTitle>Leave History</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {leaves.length === 0 ? (
+          {pagedLeaves.length === 0 ? (
             <EmptyState title="No leave requests yet" />
           ) : (
-            leaves.map((l) => (
-              <div key={l._id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-3 text-sm">
-                <div>
-                  <p className="font-medium">
-                    {l.studentId?.name || myStudent?.name || "Student"} ({l.studentId?.studentIdCode || myStudent?.studentIdCode || "-"})
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {new Date(l.fromDate).toLocaleDateString("en-GB")} → {new Date(l.toDate).toLocaleDateString("en-GB")} • {l.reason}
-                  </p>
+            <>
+              {pagedLeaves.map((l) => (
+                <div key={l._id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-3 text-sm">
+                  <div>
+                    <p className="font-medium">
+                      {l.studentId?.name || myStudent?.name || "Student"} ({l.studentId?.studentIdCode || myStudent?.studentIdCode || "-"})
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(l.fromDate).toLocaleDateString("en-GB")} → {new Date(l.toDate).toLocaleDateString("en-GB")} • {l.reason}
+                    </p>
+                    {l.reviewNote && (
+                      <p className="mt-1 text-xs font-medium text-slate-700">
+                        Admin Note: {l.reviewNote}
+                      </p>
+                    )}
+                  </div>
+                  <StatusBadge status={l.status} />
                 </div>
-                <StatusBadge status={l.status} />
-              </div>
-            ))
+              ))}
+              <PaginationControls
+                page={page}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </>
           )}
         </CardContent>
       </Card>

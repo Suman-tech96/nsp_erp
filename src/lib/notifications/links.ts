@@ -67,6 +67,7 @@ export function resolveNotificationHref(
   if (text.includes("parent")) return "/admin/parents";
   if (text.includes("student") || text.includes("admission")) return "/admin/students";
   if (text.includes("leave") || text.includes("attendance")) return "/admin/attendance";
+  if (text.includes("query")) return "/admin/queries";
   if (text.includes("fee") || text.includes("payment")) return "/admin/fees";
   if (text.includes("exam") || text.includes("result")) return "/admin/exams";
   return "/admin";

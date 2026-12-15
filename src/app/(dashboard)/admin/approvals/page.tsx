@@ -47,6 +47,17 @@ interface PendingDocItem {
   signedDownload?: { url: string };
 }
 
+interface PendingLeaveItem {
+  _id: string;
+  fromDate: string;
+  toDate: string;
+  reason: string;
+  status: string;
+  reviewNote?: string;
+  reviewedAt?: string;
+  studentId?: { name: string; studentIdCode?: string };
+}
+
 export default function AdminApprovalsPage() {
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [examId, setExamId] = useState("");
@@ -54,6 +65,9 @@ export default function AdminApprovalsPage() {
   const [marks, setMarks] = useState<MarkRow[]>([]);
   const [queueItems, setQueueItems] = useState<MarksQueueItem[]>([]);
   const [pendingDocs, setPendingDocs] = useState<PendingDocItem[]>([]);
+  const [reviewedDocs, setReviewedDocs] = useState<PendingDocItem[]>([]);
+  const [pendingLeaves, setPendingLeaves] = useState<PendingLeaveItem[]>([]);
+  const [reviewedLeaves, setReviewedLeaves] = useState<PendingLeaveItem[]>([]);
   const [pendingCounts, setPendingCounts] = useState({
     students: 0,
     parentLinks: 0,
@@ -72,6 +86,26 @@ export default function AdminApprovalsPage() {
     paginatedItems: pagedQueue,
   } = usePagination(queueItems, 10);
 
+  const {
+    page: leavePage,
+    setPage: setLeavePage,
+    pageSize: leavePageSize,
+    setPageSize: setLeavePageSize,
+    totalItems: leaveTotalItems,
+    totalPages: leaveTotalPages,
+    paginatedItems: pagedReviewedLeaves,
+  } = usePagination(reviewedLeaves, 10);
+
+  const {
+    page: docPage,
+    setPage: setDocPage,
+    pageSize: docPageSize,
+    setPageSize: setDocPageSize,
+    totalItems: docTotalItems,
+    totalPages: docTotalPages,
+    paginatedItems: pagedReviewedDocs,
+  } = usePagination(reviewedDocs, 10);
+
   const loadQueueAndCounts = useCallback(async () => {
     await trackBlockingLoad(async () => {
       const [exRes, stuRes, linkRes, leaveRes, docsRes] = await Promise.all([
@@ -82,16 +116,19 @@ export default function AdminApprovalsPage() {
       fetch("/api/v1/documents", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
     ]);
 
-    setPendingDocs(
-      Array.isArray(docsRes?.data)
-        ? (docsRes.data as PendingDocItem[]).filter((d) => d.status === "Pending approval")
-        : []
-    );
+    const allDocs = Array.isArray(docsRes?.data) ? (docsRes.data as PendingDocItem[]) : [];
+    setPendingDocs(allDocs.filter((d) => d.status === "Pending approval"));
+    setReviewedDocs(allDocs.filter((d) => d.status !== "Pending approval"));
+
+    const allLeaves = Array.isArray(leaveRes?.data) ? (leaveRes.data as PendingLeaveItem[]) : [];
+    const pendingLeaveList = allLeaves.filter((l) => l.status === "pending");
+    setPendingLeaves(pendingLeaveList);
+    setReviewedLeaves(allLeaves.filter((l) => l.status !== "pending"));
 
     setPendingCounts({
       students: Array.isArray(stuRes?.data) ? stuRes.data.length : 0,
       parentLinks: Array.isArray(linkRes?.data) ? linkRes.data.length : 0,
-      leaves: Array.isArray(leaveRes?.data) ? leaveRes.data.length : 0,
+      leaves: pendingLeaveList.length,
     });
 
     if (exRes?.success && Array.isArray(exRes.data)) {
@@ -202,6 +239,30 @@ export default function AdminApprovalsPage() {
     await loadQueueAndCounts();
   }
 
+  async function handleLeaveReview(id: string, status: "approved" | "rejected") {
+    setError(null);
+    setNotice(null);
+    const reviewNote =
+      window.prompt(
+        status === "approved"
+          ? "Optional approval note for student/parent:"
+          : "Reason for rejecting leave request:"
+      )?.trim() || (status === "rejected" ? "Rejected by Admin" : "Approved by Admin");
+
+    const res = await fetch("/api/v1/leave-requests", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status, reviewNote }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      setError(data.error?.message || "Failed to review leave request.");
+      return;
+    }
+    setNotice(`Leave request ${status} and student notified.`);
+    await loadQueueAndCounts();
+  }
+
   async function handlePublishResults() {
     if (!examId) return;
     setError(null);
@@ -250,6 +311,76 @@ export default function AdminApprovalsPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Pending Leave Requests</CardTitle>
+          <CardDescription>Approve or reject student/parent leave requests with a review reason (notifies only that student &amp; parent)</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {pendingLeaves.length === 0 ? (
+            <EmptyState title="No pending leave requests" />
+          ) : (
+            pendingLeaves.map((l) => (
+              <div key={l._id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2.5 text-sm">
+                <div>
+                  <span className="font-medium">
+                    {l.studentId?.name || "Student"} ({l.studentId?.studentIdCode || "-"})
+                  </span>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(l.fromDate).toLocaleDateString("en-GB")} – {new Date(l.toDate).toLocaleDateString("en-GB")} • {l.reason}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={l.status} />
+                  <Button size="sm" onClick={() => handleLeaveReview(l._id, "approved")}>Approve</Button>
+                  <Button size="sm" variant="destructive" onClick={() => handleLeaveReview(l._id, "rejected")}>Reject</Button>
+                </div>
+              </div>
+            ))
+          )}
+          {pagedReviewedLeaves.length > 0 && (
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Reviewed Leave Requests
+              </p>
+              {pagedReviewedLeaves.map((l) => (
+                <div key={l._id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50/80 p-2.5 text-sm">
+                  <div>
+                    <span className="font-medium">
+                      {l.studentId?.name || "Student"} ({l.studentId?.studentIdCode || "-"})
+                    </span>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(l.fromDate).toLocaleDateString("en-GB")} – {new Date(l.toDate).toLocaleDateString("en-GB")} • {l.reason}
+                    </p>
+                    {l.reviewNote && (
+                      <p className="mt-0.5 text-xs font-medium text-slate-700">
+                        Admin Note: {l.reviewNote}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={l.status} />
+                    {l.reviewedAt && (
+                      <span className="text-xs text-muted-foreground">
+                        {new Date(l.reviewedAt).toLocaleDateString("en-GB")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <PaginationControls
+                page={leavePage}
+                totalPages={leaveTotalPages}
+                totalItems={leaveTotalItems}
+                pageSize={leavePageSize}
+                onPageChange={setLeavePage}
+                onPageSizeChange={setLeavePageSize}
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Pending Document Uploads</CardTitle>
           <CardDescription>Teacher uploads stay hidden from students until Admin approves &amp; publishes</CardDescription>
         </CardHeader>
@@ -279,6 +410,42 @@ export default function AdminApprovalsPage() {
                 </div>
               </div>
             ))
+          )}
+          {pagedReviewedDocs.length > 0 && (
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Published &amp; Reviewed Documents
+              </p>
+              {pagedReviewedDocs.map((d) => (
+                <div key={d._id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50/80 p-2.5 text-sm">
+                  <div>
+                    <span className="font-medium">{d.title}</span>{" "}
+                    <span className="text-xs text-muted-foreground">({d.fileName} • Audience: {d.audience})</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {d.externalUrl && (
+                      <a
+                        href={d.signedDownload?.url ? `${d.signedDownload.url}&redirect=1` : d.externalUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        Open File
+                      </a>
+                    )}
+                    <StatusBadge status={d.status} />
+                  </div>
+                </div>
+              ))}
+              <PaginationControls
+                page={docPage}
+                totalPages={docTotalPages}
+                totalItems={docTotalItems}
+                pageSize={docPageSize}
+                onPageChange={setDocPage}
+                onPageSizeChange={setDocPageSize}
+              />
+            </div>
           )}
         </CardContent>
       </Card>

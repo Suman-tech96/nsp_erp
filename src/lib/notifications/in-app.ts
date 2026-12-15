@@ -120,3 +120,33 @@ export async function notifySuperAdminsInApp(input: {
     }))
   );
 }
+
+export async function notifyUsersByRoleInApp(
+  roles: string[],
+  input: {
+    type: INotification["type"];
+    title: string;
+    message: string;
+    meta?: Record<string, unknown>;
+  }
+): Promise<void> {
+  await connectDB();
+  const users = await UserModel.find({
+    role: { $in: roles },
+    status: "active",
+  })
+    .select("_id")
+    .lean();
+
+  if (users.length === 0) return;
+
+  await NotificationModel.insertMany(
+    users.map((u) => ({
+      userId: u._id,
+      type: input.type,
+      title: input.title,
+      message: input.message,
+      meta: input.meta,
+    }))
+  );
+}

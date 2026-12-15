@@ -18,7 +18,6 @@ import {
   FileText,
   FolderOpen,
   GraduationCap,
-  HelpCircle,
   Home,
   Layers,
   Lock,
@@ -45,6 +44,7 @@ const ROUTE_PREFETCH_API: Record<string, string[]> = {
   "/admin/notices": ["/api/v1/notices"],
   "/admin/documents": ["/api/v1/documents"],
   "/admin/fees": ["/api/v1/fees"],
+  "/admin/queries": ["/api/v1/queries"],
   "/admin/reports": ["/api/v1/reports?type=combined&format=json"],
   "/teacher/attendance": ["/api/v1/activities", "/api/v1/batches"],
   "/teacher/exams": ["/api/v1/examinations"],
@@ -86,11 +86,9 @@ export function getMenuForRole(
       { label: "Notices", href: "/student/notices", icon: Megaphone },
       { label: "Leave Requests", href: "/student/leave", icon: Calendar },
       { label: "Queries", href: "/student/queries", icon: MessageSquare },
-      { label: "Guardian & Consent", href: "/student/consent", icon: UserCheck },
       { label: "Certificates", href: "/student/certificates", icon: FileText },
       { label: "Profile", href: "/student/profile", icon: User },
       { label: "Notifications", href: "/student/notifications", icon: Bell },
-      { label: "Support", href: "/student/support", icon: HelpCircle },
     ];
   }
 
@@ -107,12 +105,10 @@ export function getMenuForRole(
       { label: "Notices", href: "/student/notices", icon: Megaphone },
       { label: "Leave Requests", href: "/student/leave", icon: Calendar },
       { label: "Queries", href: "/student/queries", icon: MessageSquare },
-      { label: "Guardian & Consent", href: "/student/consent", icon: UserCheck },
       { label: "Certificates", href: "/student/certificates", icon: FileText },
       { label: "Fees", href: "/student/fees", icon: CreditCard },
       { label: "Profile", href: "/student/profile", icon: User },
       { label: "Notifications", href: "/student/notifications", icon: Bell },
-      { label: "Support", href: "/student/support", icon: HelpCircle },
     ];
   }
 
@@ -146,6 +142,7 @@ export function getMenuForRole(
       { label: "Documents", href: "/admin/documents", icon: FolderOpen },
       { label: "Reports", href: "/admin/reports", icon: BarChart3 },
       { label: "Fees", href: "/admin/fees", icon: CreditCard },
+      { label: "Queries", href: "/admin/queries", icon: MessageSquare },
       { label: "Notifications", href: "/notifications", icon: Bell },
       { label: "Settings", href: "/admin/settings", icon: Settings },
     ];
@@ -183,6 +180,7 @@ export function getMenuForRole(
     { label: "Documents", href: "/admin/documents", icon: FolderOpen },
     { label: "Reports", href: "/admin/reports", icon: BarChart3 },
     { label: "Fees", href: "/admin/fees", icon: CreditCard },
+    { label: "Queries", href: "/admin/queries", icon: MessageSquare },
     { label: "Settings", href: "/admin/settings", icon: Settings },
   ];
 }

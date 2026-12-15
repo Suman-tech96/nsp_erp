@@ -8,7 +8,7 @@ import { StudentModel } from "@/db/models/people/student.model";
 import { ok, fail } from "@/lib/api/response";
 import { requireAuth, requirePermission } from "@/lib/rbac/guard";
 import { recordAudit } from "@/modules/shared/audit.service";
-import { notifyAdminsInApp } from "@/lib/notifications/in-app";
+import { notifyAdminsInApp, notifyStudentAndParentsInApp } from "@/lib/notifications/in-app";
 
 const createSchema = z.object({
   studentId: z.string().min(1),
@@ -33,7 +33,14 @@ export async function GET(req: NextRequest) {
   if (auth.user.role === "parent") {
     const parent = await ParentModel.findOne({ userId: auth.user.id }).select("_id").lean();
     if (!parent) return ok([]);
-    filter.parentId = parent._id;
+    const links = await ParentStudentLinkModel.find({
+      parentId: parent._id,
+      status: "verified",
+    })
+      .select("studentId")
+      .lean();
+    const childIds = links.map((l) => l.studentId);
+    filter.$or = [{ parentId: parent._id }, ...(childIds.length > 0 ? [{ studentId: { $in: childIds } }] : [])];
   } else if (auth.user.role === "normal_student" || auth.user.role === "course_student") {
     const student = await StudentModel.findOne({ userId: auth.user.id }).select("_id").lean();
     if (!student) return ok([]);
@@ -100,10 +107,13 @@ export async function POST(req: NextRequest) {
     ip: req.headers.get("x-forwarded-for") ?? undefined,
   });
 
+  const stuInfo = await StudentModel.findById(targetStudentId).select("name studentIdCode").lean();
+  const stuLabel = stuInfo ? `${stuInfo.name} (${stuInfo.studentIdCode || ""})` : "Student";
+
   await notifyAdminsInApp({
     type: "general",
     title: "Leave Request Pending Approval",
-    message: `New leave request (${new Date(parsed.data.fromDate).toLocaleDateString("en-GB")} – ${new Date(parsed.data.toDate).toLocaleDateString("en-GB")}) awaiting Admin review.`,
+    message: `${stuLabel} requested leave (${new Date(parsed.data.fromDate).toLocaleDateString("en-GB")} – ${new Date(parsed.data.toDate).toLocaleDateString("en-GB")}): ${parsed.data.reason.trim()}`,
     meta: { leaveId: created._id.toString(), link: "/admin/attendance" },
   });
 
@@ -133,6 +143,19 @@ export async function PATCH(req: NextRequest) {
   ).lean();
 
   if (!updated) return fail("NOT_FOUND", "Leave request not found.", 404);
+
+  const noteText = parsed.data.reviewNote?.trim()
+    ? ` Reason: ${parsed.data.reviewNote.trim()}`
+    : "";
+  await notifyStudentAndParentsInApp({
+    studentId: updated.studentId.toString(),
+    type: "general",
+    title: `Leave Request ${updated.status === "approved" ? "Approved" : "Rejected"}`,
+    message: `Your leave request (${new Date(updated.fromDate).toLocaleDateString("en-GB")} – ${new Date(updated.toDate).toLocaleDateString("en-GB")}) was ${updated.status}.${noteText}`,
+    includeParents: true,
+    meta: { leaveId: updated._id.toString(), link: "/student/leave" },
+  });
+
   return ok(updated);
 }
 

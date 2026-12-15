@@ -6,6 +6,7 @@ import { ok, fail } from "@/lib/api/response";
 import { requireAuth } from "@/lib/rbac/guard";
 import {
   createParentQuery,
+  listAssignedTeachersForStudent,
   listQueriesForUser,
   replyToQuery,
 } from "@/modules/shared/query.service";
@@ -13,7 +14,8 @@ import { ServiceError } from "@/modules/shared/student.service";
 
 const createSchema = z.object({
   studentId: z.string().min(1),
-  recipientRole: z.enum(["teacher", "admin"]).default("teacher"),
+  recipientRole: z.enum(["teacher", "admin", "super_admin"]).default("teacher"),
+  targetTeacherId: z.string().optional(),
   subject: z.string().min(2),
   message: z.string().min(3),
 });
@@ -27,6 +29,12 @@ const patchSchema = z.object({
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (!auth.ok) return auth.response;
+
+  const teachersFor = new URL(req.url).searchParams.get("teachersFor");
+  if (teachersFor) {
+    return ok(await listAssignedTeachersForStudent(teachersFor));
+  }
+
   return ok(await listQueriesForUser(auth.user));
 }
 

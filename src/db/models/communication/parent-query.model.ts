@@ -4,7 +4,8 @@ import { auditFieldsPlugin } from "@/db/plugins/audit-fields.plugin";
 export interface IParentQuery extends Document {
   parentId?: mongoose.Types.ObjectId;
   studentId: mongoose.Types.ObjectId;
-  recipientRole: "teacher" | "admin";
+  recipientRole: "teacher" | "admin" | "super_admin";
+  targetTeacherId?: mongoose.Types.ObjectId;
   subject: string;
   message: string;
   reply?: string;
@@ -19,7 +20,13 @@ const ParentQuerySchema = new Schema<IParentQuery>(
   {
     parentId: { type: Schema.Types.ObjectId, ref: "Parent", index: true },
     studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true, index: true },
-    recipientRole: { type: String, enum: ["teacher", "admin"], default: "teacher" },
+    recipientRole: {
+      type: String,
+      enum: ["teacher", "admin", "super_admin"],
+      default: "teacher",
+      index: true,
+    },
+    targetTeacherId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     subject: { type: String, required: true, trim: true },
     message: { type: String, required: true, trim: true },
     reply: { type: String, trim: true },
@@ -31,6 +38,13 @@ const ParentQuerySchema = new Schema<IParentQuery>(
 );
 
 ParentQuerySchema.plugin(auditFieldsPlugin);
+
+if (
+  mongoose.models.ParentQuery &&
+  !mongoose.models.ParentQuery.schema.path("targetTeacherId")
+) {
+  mongoose.deleteModel("ParentQuery");
+}
 
 export const ParentQueryModel: Model<IParentQuery> =
   mongoose.models.ParentQuery ||

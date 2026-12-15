@@ -29,6 +29,7 @@ interface LeaveItem {
   toDate: string;
   reason: string;
   status: string;
+  reviewNote?: string;
   studentId?: { name: string; studentIdCode?: string };
   parentId?: { name: string };
 }
@@ -98,13 +99,20 @@ export default function AdminAttendancePage() {
   }
 
   async function handleLeaveReview(id: string, status: "approved" | "rejected") {
+    const reviewNote =
+      window.prompt(
+        status === "approved"
+          ? "Optional approval note for student/parent:"
+          : "Reason for rejecting leave request:"
+      )?.trim() || (status === "rejected" ? "Rejected by Admin" : "Approved by Admin");
+
     const res = await fetch("/api/v1/leave-requests", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
+      body: JSON.stringify({ id, status, reviewNote }),
     });
     if ((await res.json()).success) {
-      setNotice(`Leave request ${status}.`);
+      setNotice(`Leave request ${status} and student notified.`);
       await loadAll();
     }
   }
@@ -123,7 +131,13 @@ export default function AdminAttendancePage() {
               tab === t ? "bg-white shadow-sm" : "text-muted-foreground"
             }`}
           >
-            {t === "edits" ? `24h+ Edit Queue (${pendingEdits.length})` : t === "low" ? `Low Attendance (<${threshold}%)` : t}
+            {t === "edits"
+              ? `24h+ Edit Queue (${pendingEdits.length})`
+              : t === "leaves"
+                ? `Leaves (${leaves.filter((l) => l.status === "pending").length})`
+                : t === "low"
+                  ? `Low Attendance (<${threshold}%)`
+                  : t}
           </button>
         ))}
       </div>
@@ -184,7 +198,7 @@ export default function AdminAttendancePage() {
 
       {tab === "leaves" && (
         <Card>
-          <CardHeader><CardTitle>Parent Leave Requests</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Student &amp; Parent Leave Requests</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {leaves.length === 0 ? <EmptyState title="No leave requests" /> : leaves.map((l) => (
               <div key={l._id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm">
@@ -193,6 +207,11 @@ export default function AdminAttendancePage() {
                   <p className="text-xs text-muted-foreground">
                     {new Date(l.fromDate).toLocaleDateString("en-GB")} – {new Date(l.toDate).toLocaleDateString("en-GB")} | {l.reason}
                   </p>
+                  {l.reviewNote && (
+                    <p className="mt-1 text-xs font-medium text-slate-700">
+                      Admin Note: {l.reviewNote}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge status={l.status} />
